@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from core.memory import (
-    PROJECTS, create_project, list_projects, search_memory,
+    PROJECTS, create_project, delete_project, list_projects, search_memory,
     append_episode, read_episodes,
 )
 from core.llm_client import load_clients_from_env, _find_kiro_cli
@@ -87,6 +87,15 @@ def get_project(slug: str):
     if dd.exists():
         deliverables = sorted([d.name for d in dd.iterdir() if d.is_file()], reverse=True)
     return {"slug": slug, "files": files, "meetings": meetings, "deliverables": deliverables}
+
+
+@app.delete("/projects/{slug}")
+def delete_project_endpoint(slug: str, remove_local: bool = False):
+    try:
+        delete_project(slug, remove_local=remove_local)
+        return {"status": "deleted", "slug": slug, "removed_local": remove_local}
+    except FileNotFoundError as e:
+        raise HTTPException(404, str(e))
 
 
 # ---- PM Tools ----

@@ -14,6 +14,7 @@ export const api = {
   projects: () => request("/projects"),
   project: (slug) => request(`/projects/${slug}`),
   createProject: (data) => request("/projects", { method: "POST", body: JSON.stringify(data) }),
+  deleteProject: (slug, removeLocal) => request(`/projects/${slug}?remove_local=${removeLocal}`, { method: "DELETE" }),
   providers: () => request("/providers"),
   chat: (message, project) => request("/chat", { method: "POST", body: JSON.stringify({ message, project }) }),
   search: (query) => request("/memory/search", { method: "POST", body: JSON.stringify({ query }) }),

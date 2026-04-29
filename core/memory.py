@@ -155,6 +155,20 @@ def create_project(slug: str, title: str, one_liner: str = "", source_path: str 
     return destination
 
 
+def delete_project(slug: str, remove_local: bool = False) -> None:
+    p = PROJECTS / slug
+    if not p.exists():
+        raise FileNotFoundError(f"Project not found: {slug}")
+    import shutil
+    if remove_local:
+        shutil.rmtree(p)
+    else:
+        dest = PROJECTS / f"_archived_{slug}"
+        if dest.exists():
+            shutil.rmtree(dest)
+        p.rename(dest)
+
+
 def list_projects() -> list[str]:
     if not PROJECTS.exists():
         return []

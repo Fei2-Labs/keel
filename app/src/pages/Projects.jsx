@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { open } from "@tauri-apps/plugin-dialog";
-import { Plus, FolderOpen, FolderInput, FileText, AlertTriangle, CheckSquare, Users } from "lucide-react";
+import { Plus, FolderOpen, FolderInput, FileText, AlertTriangle, CheckSquare, Users, Trash2 } from "lucide-react";
 
 function ProjectDetail({ slug }) {
   const [data, setData] = useState(null);
@@ -40,6 +40,8 @@ export default function Projects() {
   const [selected, setSelected] = useState(null);
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState({ slug: "", title: "", one_liner: "", source_path: "" });
+  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [removeLocal, setRemoveLocal] = useState(false);
 
   useEffect(() => { api.projects().then((d) => setProjects(d.projects || [])).catch(() => {}); }, []);
 
@@ -58,6 +60,15 @@ export default function Projects() {
     setShowCreate(false);
     setForm({ slug: "", title: "", one_liner: "", source_path: "" });
     setSelected(form.slug);
+  }
+
+  async function handleDelete() {
+    if (!confirmDelete) return;
+    await api.deleteProject(confirmDelete, removeLocal);
+    setProjects((p) => p.filter((x) => x !== confirmDelete));
+    if (selected === confirmDelete) setSelected(null);
+    setConfirmDelete(null);
+    setRemoveLocal(false);
   }
 
   return (
@@ -91,10 +102,15 @@ export default function Projects() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="space-y-1">
           {projects.map((p) => (
-            <button key={p} onClick={() => setSelected(p)}
-              className={`w-full text-left flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm cursor-pointer ${selected === p ? "bg-primary/10 text-primary font-medium" : "hover:bg-bg text-text-muted"}`}>
-              <FolderOpen size={16} /> {p}
-            </button>
+            <div key={p} className="flex items-center gap-1">
+              <button onClick={() => setSelected(p)}
+                className={`flex-1 text-left flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm cursor-pointer ${selected === p ? "bg-primary/10 text-primary font-medium" : "hover:bg-bg text-text-muted"}`}>
+                <FolderOpen size={16} /> {p}
+              </button>
+              <button onClick={() => setConfirmDelete(p)} className="p-1.5 rounded hover:bg-red-100 text-text-muted hover:text-red-600 cursor-pointer" title="Remove project">
+                <Trash2 size={14} />
+              </button>
+            </div>
           ))}
           {projects.length === 0 && <p className="text-sm text-text-muted px-3">No projects yet.</p>}
         </div>
@@ -102,6 +118,23 @@ export default function Projects() {
           {selected ? <ProjectDetail slug={selected} /> : <p className="text-sm text-text-muted">Select a project</p>}
         </div>
       </div>
+      {confirmDelete && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+          <div className="bg-surface border border-border rounded-xl p-6 max-w-sm w-full space-y-4">
+            <h3 className="font-semibold">Remove "{confirmDelete}"?</h3>
+            <label className="flex items-center gap-2 text-sm cursor-pointer">
+              <input type="checkbox" checked={removeLocal} onChange={(e) => setRemoveLocal(e.target.checked)} className="rounded" />
+              Also delete local folder from disk
+            </label>
+            {removeLocal && <p className="text-xs text-red-600">This will permanently delete all project files. This cannot be undone.</p>}
+            {!removeLocal && <p className="text-xs text-text-muted">The folder will be archived as _archived_{confirmDelete} and can be restored.</p>}
+            <div className="flex gap-2 justify-end">
+              <button onClick={() => { setConfirmDelete(null); setRemoveLocal(false); }} className="px-4 py-2 text-sm rounded-lg border border-border hover:bg-bg cursor-pointer">Cancel</button>
+              <button onClick={handleDelete} className="px-4 py-2 text-sm rounded-lg bg-red-600 text-white hover:bg-red-700 cursor-pointer">Remove</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
