@@ -10,6 +10,7 @@ from .agent_loop import BaseHandler, StepOutcome
 from .memory import ROOT, get_global_memory, append_episode, log_access, search_memory
 from .skills import list_skills, load_skill, create_skill, delete_skill, active_skills_prompt
 from tools import artifacts, ask_user, code_run, file_ops, pm_tools, project_tools, working_memory_tools
+from tools.onboard import onboard_project
 
 
 class HarnessHandler(BaseHandler):
@@ -90,6 +91,10 @@ class HarnessHandler(BaseHandler):
 
     def do_list_projects(self, args, response):
         return project_tools.list_projects_tool(args, anchor=self._anchor(skip=False))
+
+    def do_onboard_project(self, args, response):
+        return onboard_project(args, anchor=self._anchor(skip=False))
+
 
     def do_log_decision(self, args, response):
         return pm_tools.log_decision(args, anchor=self._anchor(skip=False))

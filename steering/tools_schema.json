@@ -608,6 +608,33 @@
   {
     "type": "function",
     "function": {
+      "name": "onboard_project",
+      "description": "Onboard an existing folder of project materials into a Keel project. Scans the folder, copies files to notes/, reads text files, and triggers extraction of tasks, decisions, risks, stakeholders, and plan into the project structure.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "source_dir": {
+            "type": "string",
+            "description": "Path to the existing folder of project materials"
+          },
+          "slug": {
+            "type": "string",
+            "description": "Project name (lowercase-hyphenated)"
+          },
+          "title": {
+            "type": "string"
+          },
+          "one_liner": {
+            "type": "string"
+          }
+        },
+        "required": ["source_dir", "slug"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
       "name": "list_skills",
       "description": "List all available skills (builtin and user-created).",
       "parameters": {

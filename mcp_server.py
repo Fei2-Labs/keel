@@ -16,6 +16,7 @@ from core.memory import (
 )
 from core.skills import list_skills as _list_skills, load_skill, create_skill
 from tools import pm_tools, artifacts
+from tools.onboard import scan_and_copy, build_extraction_prompt
 
 mcp = FastMCP("keel", instructions=(
     "You are Keel, an LLM-powered assistant for project managers and business analysts. "
@@ -174,6 +175,33 @@ def keel_recent_activity(limit: int = 10) -> str:
     if not episodes:
         return "No recent activity."
     return "\n".join(f"- [{e.get('ts', '')[:16]}] {e.get('summary', '')}" for e in episodes)
+
+
+# ---- Onboarding ----
+
+@mcp.tool()
+def keel_onboard_project(source_dir: str, slug: str, title: str = "", one_liner: str = "") -> str:
+    """Onboard an existing project folder into Keel. Scans the folder, copies all files to the project's notes/ directory, and returns a summary with text previews so you can extract tasks, decisions, risks, and other structure.
+
+    Args:
+        source_dir: Path to the existing folder of project materials.
+        slug: Project name (lowercase-hyphenated, e.g. 'platform-migration').
+        title: Human-readable project title.
+        one_liner: Short project description.
+    """
+    manifest = scan_and_copy(source_dir, slug, title, one_liner)
+    if "error" in manifest:
+        return f"Error: {manifest['error']}"
+    prompt = build_extraction_prompt(manifest)
+    summary = (
+        f"Onboarded {manifest['total_files']} files into project '{slug}'.\n"
+        f"- {manifest['text_files']} text files (readable)\n"
+        f"- {manifest['documents_converted']} documents converted to markdown (PDF/Word/Excel/PPT → .md)\n"
+        f"- {manifest['documents_failed']} documents couldn't be converted\n"
+        f"- {manifest['skipped_files']} other files (images, archives)\n"
+        f"- All files copied to: {manifest['copied_to']}\n\n"
+    )
+    return summary + prompt
 
 
 # ---- Skills ----
