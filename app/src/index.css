@@ -1,0 +1,26 @@
+@import "tailwindcss";
+@import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Fira+Sans:wght@300;400;500;600;700&display=swap');
+
+@theme {
+  --color-primary: #0D9488;
+  --color-primary-light: #14B8A6;
+  --color-accent: #F97316;
+  --color-bg: #F0FDFA;
+  --color-surface: #FFFFFF;
+  --color-text: #134E4A;
+  --color-text-muted: #5F7A76;
+  --color-border: #D1E7E4;
+  --color-danger: #DC2626;
+  --color-success: #16A34A;
+  --font-sans: 'Fira Sans', system-ui, sans-serif;
+  --font-mono: 'Fira Code', monospace;
+}
+
+body {
+  font-family: var(--font-sans);
+  background: var(--color-bg);
+  color: var(--color-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+* { transition-duration: 150ms; transition-property: color, background-color, border-color, opacity, box-shadow, transform; }

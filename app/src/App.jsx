@@ -1,0 +1,23 @@
+import { Routes, Route } from "react-router-dom";
+import Layout from "./Layout";
+import Dashboard from "./pages/Dashboard";
+import Chat from "./pages/Chat";
+import Projects from "./pages/Projects";
+import Artifacts from "./pages/Artifacts";
+import Memory from "./pages/Memory";
+import SettingsPage from "./pages/Settings";
+
+export default function App() {
+  return (
+    <Layout>
+      <Routes>
+        <Route path="/" element={<Dashboard />} />
+        <Route path="/chat" element={<Chat />} />
+        <Route path="/projects" element={<Projects />} />
+        <Route path="/artifacts" element={<Artifacts />} />
+        <Route path="/memory" element={<Memory />} />
+        <Route path="/settings" element={<SettingsPage />} />
+      </Routes>
+    </Layout>
+  );
+}

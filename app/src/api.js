@@ -1,0 +1,32 @@
+const BASE = "http://127.0.0.1:8457";
+
+async function request(path, opts = {}) {
+  const res = await fetch(`${BASE}${path}`, {
+    headers: { "Content-Type": "application/json", ...opts.headers },
+    ...opts,
+  });
+  if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`);
+  return res.json();
+}
+
+export const api = {
+  health: () => request("/health"),
+  projects: () => request("/projects"),
+  project: (slug) => request(`/projects/${slug}`),
+  createProject: (data) => request("/projects", { method: "POST", body: JSON.stringify(data) }),
+  providers: () => request("/providers"),
+  chat: (message, project) => request("/chat", { method: "POST", body: JSON.stringify({ message, project }) }),
+  search: (query) => request("/memory/search", { method: "POST", body: JSON.stringify({ query }) }),
+  ingest: (project, content, title, kind) => request("/ingest", { method: "POST", body: JSON.stringify({ project, content, title, kind }) }),
+  logDecision: (data) => request("/tools/log-decision", { method: "POST", body: JSON.stringify(data) }),
+  logMeeting: (data) => request("/tools/log-meeting", { method: "POST", body: JSON.stringify(data) }),
+  updateTasks: (data) => request("/tools/update-tasks", { method: "POST", body: JSON.stringify(data) }),
+  statusReport: (slug) => request(`/tools/status-report/${slug}`, { method: "POST" }),
+  raidReview: (data) => request("/tools/raid-review", { method: "POST", body: JSON.stringify(data) }),
+  generatePpt: (data) => request("/artifacts/ppt", { method: "POST", body: JSON.stringify(data) }),
+  generateExcel: (data) => request("/artifacts/excel", { method: "POST", body: JSON.stringify(data) }),
+  generateGantt: (data) => request("/artifacts/gantt", { method: "POST", body: JSON.stringify(data) }),
+  generateRisk: (data) => request("/artifacts/risk-matrix", { method: "POST", body: JSON.stringify(data) }),
+  templates: (kind) => request(`/templates/${kind}`),
+  episodes: (limit) => request(`/memory/episodes?limit=${limit || 50}`),
+};
