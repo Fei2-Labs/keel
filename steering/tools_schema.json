@@ -7,13 +7,25 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "path": {"type": "string"},
-          "start": {"type": "integer"},
-          "keyword": {"type": "string"},
-          "count": {"type": "integer"},
-          "show_linenos": {"type": "boolean"}
+          "path": {
+            "type": "string"
+          },
+          "start": {
+            "type": "integer"
+          },
+          "keyword": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "show_linenos": {
+            "type": "boolean"
+          }
         },
-        "required": ["path"]
+        "required": [
+          "path"
+        ]
       }
     }
   },
@@ -25,10 +37,21 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "path": {"type": "string"},
-          "mode": {"type": "string", "enum": ["overwrite", "append", "prepend"]}
+          "path": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "overwrite",
+              "append",
+              "prepend"
+            ]
+          }
         },
-        "required": ["path"]
+        "required": [
+          "path"
+        ]
       }
     }
   },
@@ -40,11 +63,21 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "path": {"type": "string"},
-          "old_content": {"type": "string"},
-          "new_content": {"type": "string"}
+          "path": {
+            "type": "string"
+          },
+          "old_content": {
+            "type": "string"
+          },
+          "new_content": {
+            "type": "string"
+          }
         },
-        "required": ["path", "old_content", "new_content"]
+        "required": [
+          "path",
+          "old_content",
+          "new_content"
+        ]
       }
     }
   },
@@ -56,11 +89,31 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "type": {"type": "string", "enum": ["python", "py", "bash", "sh", "shell", "powershell", "ps1", "pwsh"]},
-          "code": {"type": "string"},
-          "script": {"type": "string"},
-          "cwd": {"type": "string"},
-          "timeout": {"type": "integer"}
+          "type": {
+            "type": "string",
+            "enum": [
+              "python",
+              "py",
+              "bash",
+              "sh",
+              "shell",
+              "powershell",
+              "ps1",
+              "pwsh"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "script": {
+            "type": "string"
+          },
+          "cwd": {
+            "type": "string"
+          },
+          "timeout": {
+            "type": "integer"
+          }
         }
       }
     }
@@ -73,10 +126,19 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "question": {"type": "string"},
-          "candidates": {"type": "array", "items": {"type": "string"}}
+          "question": {
+            "type": "string"
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
         },
-        "required": ["question"]
+        "required": [
+          "question"
+        ]
       }
     }
   },
@@ -88,8 +150,12 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "key_info": {"type": "string"},
-          "related_sop": {"type": "string"}
+          "key_info": {
+            "type": "string"
+          },
+          "related_sop": {
+            "type": "string"
+          }
         }
       }
     }
@@ -113,10 +179,16 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "query": {"type": "string"},
-          "max_hits": {"type": "integer"}
+          "query": {
+            "type": "string"
+          },
+          "max_hits": {
+            "type": "integer"
+          }
         },
-        "required": ["query"]
+        "required": [
+          "query"
+        ]
       }
     }
   },
@@ -128,11 +200,20 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "slug": {"type": "string"},
-          "title": {"type": "string"},
-          "one_liner": {"type": "string"}
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "one_liner": {
+            "type": "string"
+          }
         },
-        "required": ["slug", "title"]
+        "required": [
+          "slug",
+          "title"
+        ]
       }
     }
   },
@@ -155,15 +236,40 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "project": {"type": "string", "description": "Project slug"},
-          "title": {"type": "string"},
-          "status": {"type": "string", "enum": ["Proposed", "Accepted", "Superseded", "Rejected"]},
-          "context": {"type": "string"},
-          "decision": {"type": "string"},
-          "consequences": {"type": "string"},
-          "owner": {"type": "string"}
+          "project": {
+            "type": "string",
+            "description": "Project slug"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Proposed",
+              "Accepted",
+              "Superseded",
+              "Rejected"
+            ]
+          },
+          "context": {
+            "type": "string"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "consequences": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          }
         },
-        "required": ["project", "title", "decision"]
+        "required": [
+          "project",
+          "title",
+          "decision"
+        ]
       }
     }
   },
@@ -175,16 +281,37 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "project": {"type": "string"},
-          "title": {"type": "string"},
-          "date": {"type": "string"},
-          "attendees": {"type": "array", "items": {"type": "string"}},
-          "notes": {"type": "string"},
-          "decisions": {"type": "string"},
-          "actions": {"type": "string"},
-          "questions": {"type": "string"}
+          "project": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "attendees": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "notes": {
+            "type": "string"
+          },
+          "decisions": {
+            "type": "string"
+          },
+          "actions": {
+            "type": "string"
+          },
+          "questions": {
+            "type": "string"
+          }
         },
-        "required": ["title"]
+        "required": [
+          "title"
+        ]
       }
     }
   },
@@ -196,15 +323,38 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "project": {"type": "string"},
-          "op": {"type": "string", "enum": ["add", "update", "close", "delete"]},
-          "id": {"type": "string"},
-          "title": {"type": "string"},
-          "status": {"type": "string"},
-          "owner": {"type": "string"},
-          "due": {"type": "string"}
+          "project": {
+            "type": "string"
+          },
+          "op": {
+            "type": "string",
+            "enum": [
+              "add",
+              "update",
+              "close",
+              "delete"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "due": {
+            "type": "string"
+          }
         },
-        "required": ["project", "op"]
+        "required": [
+          "project",
+          "op"
+        ]
       }
     }
   },
@@ -216,9 +366,13 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "project": {"type": "string"}
+          "project": {
+            "type": "string"
+          }
         },
-        "required": ["project"]
+        "required": [
+          "project"
+        ]
       }
     }
   },
@@ -230,17 +384,52 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "project": {"type": "string"},
-          "op": {"type": "string", "enum": ["show", "add"]},
-          "type": {"type": "string", "enum": ["Risk", "Assumption", "Issue", "Dependency"]},
-          "id": {"type": "string"},
-          "description": {"type": "string"},
-          "severity": {"type": "string", "enum": ["L", "M", "H"]},
-          "owner": {"type": "string"},
-          "mitigation": {"type": "string"},
-          "status": {"type": "string"}
+          "project": {
+            "type": "string"
+          },
+          "op": {
+            "type": "string",
+            "enum": [
+              "show",
+              "add"
+            ]
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "Risk",
+              "Assumption",
+              "Issue",
+              "Dependency"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "L",
+              "M",
+              "H"
+            ]
+          },
+          "owner": {
+            "type": "string"
+          },
+          "mitigation": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
         },
-        "required": ["project"]
+        "required": [
+          "project"
+        ]
       }
     }
   },
@@ -252,12 +441,34 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "project": {"type": "string"},
-          "title": {"type": "string"},
-          "template": {"type": "string", "description": "Template filename in templates/ppt/"},
-          "slides": {"type": "array", "items": {"type": "object", "properties": {"title": {"type": "string"}, "body": {"type": "string"}}}}
+          "project": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "template": {
+            "type": "string",
+            "description": "Template filename in templates/ppt/"
+          },
+          "slides": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "body": {
+                  "type": "string"
+                }
+              }
+            }
+          }
         },
-        "required": ["project"]
+        "required": [
+          "project"
+        ]
       }
     }
   },
@@ -269,13 +480,35 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "project": {"type": "string"},
-          "title": {"type": "string"},
-          "template": {"type": "string", "description": "Template filename in templates/xlsx/"},
-          "headers": {"type": "array", "items": {"type": "string"}},
-          "rows": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}}
+          "project": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "template": {
+            "type": "string",
+            "description": "Template filename in templates/xlsx/"
+          },
+          "headers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
         },
-        "required": ["project"]
+        "required": [
+          "project"
+        ]
       }
     }
   },
@@ -287,10 +520,39 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "project": {"type": "string"},
-          "tasks": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "start": {"type": "string"}, "end": {"type": "string"}, "owner": {"type": "string"}}, "required": ["name", "start", "end"]}}
+          "project": {
+            "type": "string"
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": "string"
+                },
+                "owner": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "start",
+                "end"
+              ]
+            }
+          }
         },
-        "required": ["project", "tasks"]
+        "required": [
+          "project",
+          "tasks"
+        ]
       }
     }
   },
@@ -302,10 +564,135 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "project": {"type": "string"},
-          "risks": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "description": {"type": "string"}, "severity": {"type": "string", "enum": ["L", "M", "H"]}, "owner": {"type": "string"}, "mitigation": {"type": "string"}, "status": {"type": "string"}}}}
+          "project": {
+            "type": "string"
+          },
+          "risks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": [
+                    "L",
+                    "M",
+                    "H"
+                  ]
+                },
+                "owner": {
+                  "type": "string"
+                },
+                "mitigation": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                }
+              }
+            }
+          }
         },
-        "required": ["project"]
+        "required": [
+          "project"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "list_skills",
+      "description": "List all available skills (builtin and user-created).",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "activate_skill",
+      "description": "Activate a skill by name. Its instructions will be loaded into context.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Skill name to activate"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "create_skill",
+      "description": "Create a new user skill with a SKILL.md and optional tools.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Skill name (lowercase, hyphenated)"
+          },
+          "content": {
+            "type": "string",
+            "description": "SKILL.md content (markdown)"
+          },
+          "tools": {
+            "type": "array",
+            "description": "Optional tool schemas",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "content"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "delete_skill",
+      "description": "Delete a user-created skill.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Skill name to delete"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "list_mcp_servers",
+      "description": "List connected MCP servers and their tools.",
+      "parameters": {
+        "type": "object",
+        "properties": {}
       }
     }
   }

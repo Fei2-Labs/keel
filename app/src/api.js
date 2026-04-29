@@ -32,4 +32,9 @@ export const api = {
   episodes: (limit) => request(`/memory/episodes?limit=${limit || 50}`),
   config: () => request("/config"),
   initConfig: (data) => request("/config/init", { method: "POST", body: JSON.stringify(data) }),
+  skills: () => request("/skills"),
+  skill: (name) => request(`/skills/${name}`),
+  createSkill: (data) => request("/skills", { method: "POST", body: JSON.stringify(data) }),
+  deleteSkill: (name) => request(`/skills/${name}`, { method: "DELETE" }),
+  mcpServers: () => request("/mcp/servers"),
 };

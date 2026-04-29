@@ -7,6 +7,7 @@ import Projects from "./pages/Projects";
 import Artifacts from "./pages/Artifacts";
 import Memory from "./pages/Memory";
 import SettingsPage from "./pages/Settings";
+import Skills from "./pages/Skills";
 import FirstRunWizard from "./components/FirstRunWizard";
 
 export default function App() {
@@ -21,6 +22,7 @@ export default function App() {
           <Route path="/projects" element={<Projects />} />
           <Route path="/artifacts" element={<Artifacts />} />
           <Route path="/memory" element={<Memory />} />
+          <Route path="/skills" element={<Skills />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Routes>
       </Layout>

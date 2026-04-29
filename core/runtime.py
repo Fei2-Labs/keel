@@ -15,6 +15,8 @@ from .agent_loop import agent_runner_loop
 from .handler import HarnessHandler
 from .llm_client import load_clients_from_env
 from .memory import ROOT, append_episode, get_global_memory
+from .mcp_client import McpManager
+from .skills import skills_prompt_section
 from .tools_registry import load_tools_schema, summarize_tools
 
 
@@ -57,6 +59,9 @@ def get_system_prompt() -> str:
     if trellis_md:
         parts.append("\n" + trellis_md)
     parts.append(get_global_memory())
+    skills_section = skills_prompt_section()
+    if skills_section:
+        parts.append(skills_section)
     return "\n".join(parts)
 
 
@@ -75,6 +80,17 @@ class Runtime:
         self.tools_schema = load_tools_schema()
         self.llm_clients = load_clients_from_env()
         self.client = self.llm_clients[0]
+        self.mcp_manager = McpManager()
+        self._init_mcp()
+
+    def _init_mcp(self):
+        try:
+            self.mcp_manager.load_from_config()
+            mcp_tools = self.mcp_manager.get_all_tools()
+            if mcp_tools:
+                self.tools_schema = self.tools_schema + mcp_tools
+        except Exception:
+            pass
 
     def next_llm(self, number: int = -1):
         number = (self.llm_no + 1 if number < 0 else number) % len(self.llm_clients)

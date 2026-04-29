@@ -1,5 +1,5 @@
 import { NavLink } from "react-router-dom";
-import { LayoutDashboard, MessageSquare, FolderKanban, FileOutput, Brain, Settings, ChevronLeft, ChevronRight } from "lucide-react";
+import { LayoutDashboard, MessageSquare, FolderKanban, FileOutput, Brain, Settings, ChevronLeft, ChevronRight, Puzzle } from "lucide-react";
 import { useState } from "react";
 
 const NAV = [
@@ -8,6 +8,7 @@ const NAV = [
   { to: "/projects", icon: FolderKanban, label: "Projects" },
   { to: "/artifacts", icon: FileOutput, label: "Artifacts" },
   { to: "/memory", icon: Brain, label: "Memory" },
+  { to: "/skills", icon: Puzzle, label: "Skills" },
   { to: "/settings", icon: Settings, label: "Settings" },
 ];
 

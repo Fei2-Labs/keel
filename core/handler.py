@@ -8,6 +8,7 @@ from typing import Any
 
 from .agent_loop import BaseHandler, StepOutcome
 from .memory import ROOT, get_global_memory, append_episode, log_access, search_memory
+from .skills import list_skills, load_skill, create_skill, delete_skill, active_skills_prompt
 from tools import artifacts, ask_user, code_run, file_ops, pm_tools, project_tools, working_memory_tools
 
 
@@ -20,6 +21,7 @@ class HarnessHandler(BaseHandler):
         self.working: dict[str, Any] = {}
         self.history_info: list[str] = list(history or [])
         self.code_stop_signal: list[int] = []
+        self.active_skills: list[str] = []
 
     def _abs(self, path: str) -> str:
         if not path:
@@ -115,6 +117,59 @@ class HarnessHandler(BaseHandler):
 
     def do_generate_risk_matrix(self, args, response):
         return artifacts.generate_risk_matrix(args, anchor=self._anchor(skip=False))
+
+    def do_list_skills(self, args, response):
+        return StepOutcome(list_skills(), next_prompt=self._anchor(skip=args.get("_index", 0) > 0))
+
+    def do_activate_skill(self, args, response):
+        name = args.get("name", "")
+        skill = load_skill(name)
+        if not skill:
+            return StepOutcome({"error": f"Skill '{name}' not found"}, next_prompt="\n")
+        if name not in self.active_skills:
+            self.active_skills.append(name)
+        prompt = active_skills_prompt(self.active_skills)
+        return StepOutcome(
+            {"status": "activated", "name": name},
+            next_prompt=prompt + "\n" + self._anchor(skip=False),
+        )
+
+    def do_create_skill(self, args, response):
+        name = args.get("name", "")
+        content = args.get("content", "")
+        if not name or not content:
+            return StepOutcome({"error": "name and content required"}, next_prompt="\n")
+        tools = args.get("tools") or None
+        path = create_skill(name, content, tools)
+        yield f"[Action] Created skill: {name}\n"
+        return StepOutcome({"status": "created", "path": str(path)}, next_prompt=self._anchor(skip=False))
+
+    def do_delete_skill(self, args, response):
+        name = args.get("name", "")
+        ok = delete_skill(name)
+        if name in self.active_skills:
+            self.active_skills.remove(name)
+        return StepOutcome(
+            {"status": "deleted" if ok else "not_found", "name": name},
+            next_prompt=self._anchor(skip=False),
+        )
+
+    def do_list_mcp_servers(self, args, response):
+        mcp = getattr(self.runtime, "mcp_manager", None)
+        servers = mcp.list_servers() if mcp else []
+        return StepOutcome(servers, next_prompt=self._anchor(skip=args.get("_index", 0) > 0))
+
+    def dispatch(self, tool_name, args, response, index=0):
+        # Check if it's an MCP tool call
+        if tool_name.startswith("mcp__"):
+            mcp = getattr(self.runtime, "mcp_manager", None)
+            if not mcp:
+                return StepOutcome({"error": "No MCP manager"}, next_prompt="\n")
+            yield f"🛠️ MCP: {tool_name}\n"
+            result = mcp.call_tool(tool_name, args)
+            return StepOutcome(result, next_prompt=self._anchor(skip=index > 0))
+        # Default dispatch
+        return (yield from super().dispatch(tool_name, args, response, index))
 
     def do_no_tool(self, args, response):
         content = (getattr(response, "content", "") or "").strip()

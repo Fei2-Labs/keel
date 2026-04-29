@@ -22,6 +22,7 @@ from core.llm_client import load_clients_from_env, _find_kiro_cli
 from core import config as user_config
 from core.runtime import Runtime
 from tools import pm_tools, artifacts
+from core.skills import list_skills, load_skill, create_skill, delete_skill
 
 app = FastAPI(title="Keel API", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
@@ -329,6 +330,49 @@ def api_chat(body: ChatBody):
             result = item["done"]
             break
     return {"response": result}
+
+
+# ---- Skills ----
+
+@app.get("/skills")
+def api_list_skills():
+    return {"skills": list_skills()}
+
+
+@app.get("/skills/{name}")
+def api_get_skill(name: str):
+    skill = load_skill(name)
+    if not skill:
+        raise HTTPException(404, f"Skill '{name}' not found")
+    return skill
+
+
+class SkillCreate(BaseModel):
+    name: str
+    content: str
+    tools: list[dict] = []
+
+
+@app.post("/skills")
+def api_create_skill(body: SkillCreate):
+    path = create_skill(body.name, body.content, body.tools or None)
+    return {"status": "created", "path": str(path)}
+
+
+@app.delete("/skills/{name}")
+def api_delete_skill(name: str):
+    ok = delete_skill(name)
+    if not ok:
+        raise HTTPException(404, f"Skill '{name}' not found")
+    return {"status": "deleted"}
+
+
+# ---- MCP ----
+
+@app.get("/mcp/servers")
+def api_mcp_servers():
+    runtime = _get_runtime()
+    return {"servers": runtime.mcp_manager.list_servers()}
 
 
 # ---- Templates ----
