@@ -42,3 +42,17 @@
 {"ts": "2026-04-29T15:37:29", "kind": "session", "project": null, "tags": [], "summary": "Finished."}
 {"ts": "2026-04-29T15:37:29", "kind": "session", "project": null, "tags": [], "summary": "episode from test"}
 {"ts": "2026-04-29T15:37:30", "kind": "test", "project": null, "tags": [], "summary": "smoke test episode"}
+{"ts": "2026-04-29T16:33:45", "kind": "session", "project": null, "tags": [], "summary": "Finished."}
+{"ts": "2026-04-29T16:33:45", "kind": "session", "project": null, "tags": [], "summary": "Finished."}
+{"ts": "2026-04-29T16:33:45", "kind": "session", "project": null, "tags": [], "summary": "episode from test"}
+{"ts": "2026-04-29T16:33:47", "kind": "test", "project": null, "tags": [], "summary": "smoke test episode"}
+{"ts": "2026-04-29T16:43:44", "kind": "session", "project": null, "tags": [], "summary": "Finished."}
+{"ts": "2026-04-29T16:43:44", "kind": "session", "project": null, "tags": [], "summary": "Finished."}
+{"ts": "2026-04-29T16:43:44", "kind": "session", "project": null, "tags": [], "summary": "episode from test"}
+{"ts": "2026-04-29T16:43:45", "kind": "test", "project": null, "tags": [], "summary": "smoke test episode"}
+{"ts": "2026-04-29T16:44:41", "kind": "ingest", "project": "example-alpha-launch", "tags": [], "summary": "Ingested note: untitled"}
+{"ts": "2026-04-29T16:44:41", "kind": "ingest", "project": "example-alpha-launch", "tags": [], "summary": "Ingested: note"}
+{"ts": "2026-04-29T16:45:21", "kind": "session", "project": null, "tags": [], "summary": "Finished."}
+{"ts": "2026-04-29T16:45:21", "kind": "session", "project": null, "tags": [], "summary": "Finished."}
+{"ts": "2026-04-29T16:45:21", "kind": "session", "project": null, "tags": [], "summary": "episode from test"}
+{"ts": "2026-04-29T16:45:22", "kind": "test", "project": null, "tags": [], "summary": "smoke test episode"}
