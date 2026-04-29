@@ -1,0 +1,131 @@
+"""Concrete handler for the harness runtime."""
+from __future__ import annotations
+
+import os
+import re
+from pathlib import Path
+from typing import Any
+
+from .agent_loop import BaseHandler, StepOutcome
+from .memory import ROOT, get_global_memory, append_episode, log_access, search_memory
+from tools import ask_user, code_run, file_ops, project_tools, working_memory_tools
+
+
+class HarnessHandler(BaseHandler):
+    def __init__(self, runtime, history: list | None = None, cwd: str | os.PathLike | None = None):
+        super().__init__()
+        self.runtime = runtime
+        self.cwd = Path(cwd or (ROOT / "temp")).resolve()
+        self.cwd.mkdir(parents=True, exist_ok=True)
+        self.working: dict[str, Any] = {}
+        self.history_info: list[str] = list(history or [])
+        self.code_stop_signal: list[int] = []
+
+    def _abs(self, path: str) -> str:
+        if not path:
+            return ""
+        target = Path(path)
+        return str(target if target.is_absolute() else (self.cwd / target).resolve())
+
+    def _extract_block(self, response, code_type: str):
+        code_map = {"python": "python|py", "powershell": "powershell|ps1|pwsh", "bash": "bash|sh|shell"}
+        pattern = code_map.get(code_type, re.escape(code_type))
+        matches = re.findall(rf"```(?:{pattern})\n(.*?)\n```", getattr(response, "content", "") or "", re.DOTALL)
+        return matches[-1].strip() if matches else None
+
+    def do_file_read(self, args, response):
+        path = self._abs(args.get("path", ""))
+        yield f"\n[Action] Reading file: {path}\n"
+        result = file_ops.file_read(path, start=args.get("start", 1), keyword=args.get("keyword"), count=args.get("count", 200), show_linenos=args.get("show_linenos", True))
+        log_access(path)
+        return StepOutcome(result, next_prompt=self._anchor(skip=args.get("_index", 0) > 0))
+
+    def do_file_write(self, args, response):
+        path = self._abs(args.get("path", ""))
+        mode = args.get("mode", "overwrite")
+        yield f"[Action] {mode} file: {os.path.basename(path)}\n"
+        content = file_ops.extract_content_block(getattr(response, "content", "") or "")
+        if not content:
+            return StepOutcome({"status": "error", "msg": "No content found."}, next_prompt="\n")
+        content = file_ops.expand_file_refs(content, base_dir=str(self.cwd))
+        written = file_ops.file_write(path, content, mode=mode)
+        yield f"[Status] OK ({written} bytes)\n"
+        return StepOutcome({"status": "success", "bytes": written}, next_prompt=self._anchor(skip=args.get("_index", 0) > 0))
+
+    def do_file_patch(self, args, response):
+        path = self._abs(args.get("path", ""))
+        yield f"[Action] Patching: {path}\n"
+        new_content = file_ops.expand_file_refs(args.get("new_content", ""), base_dir=str(self.cwd))
+        result = file_ops.file_patch(path, args.get("old_content", ""), new_content)
+        yield f"{result}\n"
+        return StepOutcome(result, next_prompt=self._anchor(skip=args.get("_index", 0) > 0))
+
+    def do_code_run(self, args, response):
+        code_type = args.get("type", "python")
+        code = args.get("code") or args.get("script") or self._extract_block(response, code_type)
+        if not code:
+            return StepOutcome({"status": "error", "msg": "No code found."}, next_prompt="\n")
+        result = yield from code_run.run(code, code_type, args.get("timeout", 60), cwd=self._abs(args.get("cwd") or "./"), stop_signal=self.code_stop_signal)
+        return StepOutcome(result, next_prompt=self._anchor(skip=args.get("_index", 0) > 0))
+
+    def do_ask_user(self, args, response):
+        yield "Waiting for user...\n"
+        result = ask_user.ask_user(args.get("question", ""), args.get("candidates") or [])
+        return StepOutcome(result, next_prompt="", should_exit=True)
+
+    def do_update_working_checkpoint(self, args, response):
+        return working_memory_tools.update_checkpoint(self, args)
+
+    def do_start_long_term_update(self, args, response):
+        return working_memory_tools.start_long_term_update(self, args)
+
+    def do_search_memory(self, args, response):
+        hits = search_memory(args.get("query", ""), max_hits=args.get("max_hits", 20))
+        return StepOutcome(hits, next_prompt=self._anchor(skip=args.get("_index", 0) > 0))
+
+    def do_new_project(self, args, response):
+        return project_tools.new_project(args, anchor=self._anchor(skip=False))
+
+    def do_list_projects(self, args, response):
+        return project_tools.list_projects_tool(args, anchor=self._anchor(skip=False))
+
+    def do_no_tool(self, args, response):
+        content = (getattr(response, "content", "") or "").strip()
+        if not content:
+            yield "[Warn] Empty response. Asking model to retry with tool use.\n"
+            return StepOutcome({}, next_prompt="[System] Blank response — regenerate and call a tool.")
+        yield "[Info] Final response.\n"
+        return StepOutcome({"message": content}, next_prompt=None)
+
+    def _anchor(self, skip: bool = False) -> str:
+        if skip:
+            return "\n"
+        recent = "\n".join(self.history_info[-40:])
+        out = [f"\n### [WORKING MEMORY]\n<history>\n{recent}\n</history>", f"Current turn: {self.current_turn}"]
+        if self.working.get("key_info"):
+            out.append(f"<key_info>{self.working['key_info']}</key_info>")
+        if self.working.get("related_sop"):
+            out.append(f"If unclear, re-read {self.working['related_sop']}.")
+        return "\n".join(out)
+
+    def turn_end_callback(self, response, tool_calls, tool_results, turn, next_prompt, exit_reason):
+        content = getattr(response, "content", "") or ""
+        clean = re.sub(r"```.*?```|<thinking>.*?</thinking>", "", content, flags=re.DOTALL)
+        match = re.search(r"<summary>(.*?)</summary>", clean, re.DOTALL)
+        if match:
+            summary = match.group(1).strip()
+        else:
+            tool_call = tool_calls[0]
+            summary = f"called {tool_call['tool_name']}"
+            if tool_call["tool_name"] == "no_tool":
+                summary = "(direct reply, no tool)"
+            else:
+                next_prompt += "\n[Reminder] Missing <summary>."
+        self.history_info.append(f"[Agent T{turn}] {summary[:120]}")
+        if turn % 7 == 0:
+            next_prompt += "\n\n[Nudge] If no progress, switch strategy or ask the user."
+        elif turn % 10 == 0:
+            next_prompt += "\n" + get_global_memory()
+        if exit_reason:
+            append_episode(summary, kind="session")
+        return next_prompt

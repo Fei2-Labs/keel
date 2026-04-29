@@ -1,0 +1,150 @@
+[
+  {
+    "type": "function",
+    "function": {
+      "name": "file_read",
+      "description": "Read a file with optional start line and keyword search.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {"type": "string"},
+          "start": {"type": "integer"},
+          "keyword": {"type": "string"},
+          "count": {"type": "integer"},
+          "show_linenos": {"type": "boolean"}
+        },
+        "required": ["path"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "file_write",
+      "description": "Write file content extracted from the assistant response.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {"type": "string"},
+          "mode": {"type": "string", "enum": ["overwrite", "append", "prepend"]}
+        },
+        "required": ["path"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "file_patch",
+      "description": "Patch a unique block inside a file.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {"type": "string"},
+          "old_content": {"type": "string"},
+          "new_content": {"type": "string"}
+        },
+        "required": ["path", "old_content", "new_content"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "code_run",
+      "description": "Run python, bash, or powershell code in a working directory.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "type": {"type": "string", "enum": ["python", "py", "bash", "sh", "shell", "powershell", "ps1", "pwsh"]},
+          "code": {"type": "string"},
+          "script": {"type": "string"},
+          "cwd": {"type": "string"},
+          "timeout": {"type": "integer"}
+        }
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "ask_user",
+      "description": "Pause and request human input.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "question": {"type": "string"},
+          "candidates": {"type": "array", "items": {"type": "string"}}
+        },
+        "required": ["question"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "update_working_checkpoint",
+      "description": "Update short-lived working memory for the current task.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "key_info": {"type": "string"},
+          "related_sop": {"type": "string"}
+        }
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "start_long_term_update",
+      "description": "Begin a long-term memory distillation pass.",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "search_memory",
+      "description": "Search layered memory and project files.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {"type": "string"},
+          "max_hits": {"type": "integer"}
+        },
+        "required": ["query"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "new_project",
+      "description": "Create a project workspace from the template.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "slug": {"type": "string"},
+          "title": {"type": "string"},
+          "one_liner": {"type": "string"}
+        },
+        "required": ["slug", "title"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "list_projects",
+      "description": "List current project workspaces.",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  }
+]

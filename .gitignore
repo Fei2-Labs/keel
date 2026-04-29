@@ -1,0 +1,7 @@
+AGENTS.md
+.trellis/
+.cursor/
+.claude/
+
+__pycache__/
+*.pyc
