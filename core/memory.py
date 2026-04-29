@@ -8,9 +8,13 @@ from datetime import datetime
 from pathlib import Path
 from typing import Iterable
 
+from core.config import get_data_dir
+
 ROOT = Path(__file__).resolve().parent.parent
 MEM = ROOT / "memory"
-PROJECTS = ROOT / "projects"
+TEMPLATES_ROOT = ROOT / "projects"
+DATA_ROOT = get_data_dir()
+PROJECTS = DATA_ROOT / "projects" if DATA_ROOT != ROOT else ROOT / "projects"
 EPISODES = MEM / "L4_episodes" / "sessions.jsonl"
 ACCESS_STATS = MEM / "file_access_stats.json"
 
@@ -131,6 +135,7 @@ def create_project(slug: str, title: str, one_liner: str = "", source_path: str 
     slug = re.sub(r"[^a-z0-9_-]+", "-", slug.lower()).strip("-")
     if not slug:
         raise ValueError("Empty project slug after normalization.")
+    PROJECTS.mkdir(parents=True, exist_ok=True)
     destination = PROJECTS / slug
     if destination.exists():
         raise FileExistsError(f"Project already exists: {destination}")
@@ -142,6 +147,8 @@ def create_project(slug: str, title: str, one_liner: str = "", source_path: str 
         shutil.copytree(src, destination)
     else:
         template = PROJECTS / "_template"
+        if not template.exists():
+            template = TEMPLATES_ROOT / "_template"
         if not template.exists():
             raise FileNotFoundError(f"Missing template: {template}")
         import shutil

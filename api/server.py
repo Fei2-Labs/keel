@@ -18,6 +18,7 @@ from core.memory import (
     append_episode, read_episodes,
 )
 from core.llm_client import load_clients_from_env, _find_kiro_cli
+from core import config as user_config
 from tools import pm_tools, artifacts
 
 app = FastAPI(title="PM Second-Brain API", version="0.1.0")
@@ -43,6 +44,31 @@ def health():
         "kiro_cli": kiro or "not found",
         "providers": [c.backend.__class__.__name__ for c in _get_clients()],
     }
+
+
+# ---- Config / first-run wizard ----
+
+class ConfigInit(BaseModel):
+    data_dir: str
+    copy_example: bool = True
+
+
+@app.get("/config")
+def get_config():
+    cfg = user_config.load_config()
+    return {
+        "initialized": user_config.is_initialized(),
+        "data_dir": str(user_config.get_data_dir()),
+        "config_path": str(user_config.CONFIG_PATH),
+        "default_data_dir": str(user_config.DEFAULT_DATA_DIR),
+        "raw": cfg,
+    }
+
+
+@app.post("/config/init")
+def post_config_init(body: ConfigInit):
+    cfg = user_config.initialize(body.data_dir, copy_example=body.copy_example)
+    return {"status": "ok", "config": cfg, "restart_required": True}
 
 
 # ---- Projects ----

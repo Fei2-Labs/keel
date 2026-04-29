@@ -30,4 +30,6 @@ export const api = {
   generateRisk: (data) => request("/artifacts/risk-matrix", { method: "POST", body: JSON.stringify(data) }),
   templates: (kind) => request(`/templates/${kind}`),
   episodes: (limit) => request(`/memory/episodes?limit=${limit || 50}`),
+  config: () => request("/config"),
+  initConfig: (data) => request("/config/init", { method: "POST", body: JSON.stringify(data) }),
 };
