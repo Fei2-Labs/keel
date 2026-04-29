@@ -1,6 +1,6 @@
 {
   "identifier": "default",
-  "description": "Default capabilities for PM Second Brain",
+  "description": "Default capabilities for Keel",
   "windows": ["main"],
   "permissions": [
     "core:default",

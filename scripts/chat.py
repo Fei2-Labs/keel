@@ -30,13 +30,13 @@ def main():
         print("No LLM providers available. Set ANTHROPIC_API_KEY, OPENAI_API_KEY, or install kiro-cli.")
         return
     client = clients[0]
-    print(f"PM Second Brain — Chat (provider: {client.backend.__class__.__name__})")
+    print(f"Keel — Chat (provider: {client.backend.__class__.__name__})")
     if slug:
         print(f"Project context: {slug}")
     print("Type 'quit' to exit.\n")
 
     history: list[dict] = [
-        {"role": "system", "content": "You are a PM second-brain assistant. Answer based on project data and memory."},
+        {"role": "system", "content": "You are Keel, a PM assistant. Answer based on project data and memory."},
     ]
     if slug:
         history.append({"role": "system", "content": _project_context(slug)})
@@ -57,3 +57,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+n()

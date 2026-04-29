@@ -17,7 +17,7 @@ export default function Layout({ children }) {
     <div className="flex h-screen overflow-hidden">
       <aside className={`${collapsed ? "w-16" : "w-56"} bg-surface border-r border-border flex flex-col shrink-0`}>
         <div className="h-14 flex items-center px-4 border-b border-border gap-2">
-          {!collapsed && <span className="font-semibold text-primary text-sm tracking-tight">PM Second Brain</span>}
+          {!collapsed && <span className="font-semibold text-primary text-sm tracking-tight">Keel</span>}
           <button onClick={() => setCollapsed(!collapsed)} className="ml-auto p-1 rounded hover:bg-bg cursor-pointer">
             {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
           </button>

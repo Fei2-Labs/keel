@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""First-run setup wizard for PM Second-Brain.
+"""First-run setup wizard for Keel.
 
 Usage:
     python3 scripts/init.py                 # interactive
@@ -32,7 +32,7 @@ def confirm(question: str, default: bool = True) -> bool:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Initialize PM Second-Brain.")
+    ap = argparse.ArgumentParser(description="Initialize Keel.")
     ap.add_argument("--data-dir", help="Where to store user projects.")
     ap.add_argument("--yes", action="store_true", help="Accept all defaults non-interactively.")
     ap.add_argument("--no-example", action="store_true", help="Skip copying the example project.")
@@ -49,7 +49,7 @@ def main() -> int:
     elif args.yes:
         data_dir = config.DEFAULT_DATA_DIR
     else:
-        print("\nWhere should PM Second-Brain store your projects and notes?")
+        print("\nWhere should Keel store your projects and notes?")
         print(f"Default: {config.DEFAULT_DATA_DIR}")
         raw = prompt("Data folder", str(config.DEFAULT_DATA_DIR))
         data_dir = Path(raw).expanduser().resolve()

@@ -63,7 +63,7 @@ export default function FirstRunWizard({ onDone }) {
             <Sparkles size={20} className="text-primary" />
           </div>
           <div>
-            <h1 className="text-lg font-semibold">Welcome to PM Second-Brain</h1>
+            <h1 className="text-lg font-semibold">Welcome to Keel</h1>
             <p className="text-xs text-text-muted">Let&apos;s set up where your projects will live.</p>
           </div>
         </div>
@@ -80,7 +80,7 @@ export default function FirstRunWizard({ onDone }) {
               className="flex-1 px-3 py-2 rounded-lg bg-bg border border-border font-mono text-sm"
               value={dataDir}
               onChange={(e) => setDataDir(e.target.value)}
-              placeholder="~/PMSecondBrain"
+              placeholder="~/Keel"
             />
             <button
               onClick={pickFolder}

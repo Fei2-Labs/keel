@@ -5,9 +5,9 @@ import json
 import os
 from pathlib import Path
 
-CONFIG_DIR = Path.home() / ".config" / "pm-second-brain"
+CONFIG_DIR = Path.home() / ".config" / "keel"
 CONFIG_PATH = CONFIG_DIR / "config.json"
-DEFAULT_DATA_DIR = Path.home() / "PMSecondBrain"
+DEFAULT_DATA_DIR = Path.home() / "Keel"
 
 
 def load_config() -> dict:
@@ -25,7 +25,7 @@ def save_config(cfg: dict) -> None:
 
 
 def get_data_dir() -> Path:
-    env_dir = os.environ.get("PMSB_DATA_DIR")
+    env_dir = os.environ.get("KEEL_DATA_DIR")
     if env_dir:
         return Path(env_dir).expanduser().resolve()
     cfg = load_config()
@@ -38,7 +38,7 @@ def get_data_dir() -> Path:
 
 
 def is_initialized() -> bool:
-    if os.environ.get("PMSB_DATA_DIR"):
+    if os.environ.get("KEEL_DATA_DIR"):
         return True
     cfg = load_config()
     return bool(cfg.get("initialized") and cfg.get("data_dir"))

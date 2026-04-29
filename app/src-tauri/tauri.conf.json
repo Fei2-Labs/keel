@@ -1,8 +1,8 @@
 {
   "$schema": "https://raw.githubusercontent.com/nicegui/nicegui/main/tauri-conf-schema.json",
-  "productName": "PM Second Brain",
+  "productName": "Keel",
   "version": "0.1.0",
-  "identifier": "com.pm-second-brain.app",
+  "identifier": "com.keel.app",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:1420",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "PM Second Brain",
+        "title": "Keel",
         "width": 1200,
         "height": 800,
         "minWidth": 900,

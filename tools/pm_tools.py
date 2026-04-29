@@ -1,4 +1,4 @@
-"""Project-management primitives for the PM second-brain harness."""
+"""Project-management primitives for the Keel harness."""
 from __future__ import annotations
 
 import json

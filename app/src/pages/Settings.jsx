@@ -64,7 +64,7 @@ export default function SettingsPage() {
             value={dataDir}
             onChange={(e) => setDataDir(e.target.value)}
             className="flex-1 px-3 py-2 rounded-lg bg-bg border border-border font-mono text-sm"
-            placeholder="~/PMSecondBrain"
+            placeholder="~/Keel"
           />
           <button onClick={pickFolder} className="px-3 py-2 rounded-lg border border-border bg-bg hover:bg-surface flex items-center gap-2 text-sm cursor-pointer">
             <FolderOpen size={14} /> Browse

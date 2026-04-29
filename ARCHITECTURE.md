@@ -1,6 +1,6 @@
 # Architecture
 
-PM Second-Brain Harness — a file-steered LLM system for project managers.
+Keel — a file-steered LLM system for project managers.
 
 ## Layers
 

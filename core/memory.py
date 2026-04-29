@@ -11,22 +11,31 @@ from typing import Iterable
 from core.config import get_data_dir
 
 ROOT = Path(__file__).resolve().parent.parent
-MEM = ROOT / "memory"
 TEMPLATES_ROOT = ROOT / "projects"
 DATA_ROOT = get_data_dir()
 PROJECTS = DATA_ROOT / "projects" if DATA_ROOT != ROOT else ROOT / "projects"
-EPISODES = MEM / "L4_episodes" / "sessions.jsonl"
-ACCESS_STATS = MEM / "file_access_stats.json"
+
+# User-specific data lives under the data dir, not the repo
+_USER_MEM = DATA_ROOT / "memory"
+EPISODES = _USER_MEM / "episodes" / "sessions.jsonl"
+ACCESS_STATS = _USER_MEM / "file_access_stats.json"
+
+# Repo-bundled reference memory (read-only)
+_REPO_MEM = ROOT / "memory"
+# NOTE: backward-compat alias used by tools/working_memory_tools.py
+MEM = _REPO_MEM
 
 
 def get_global_memory() -> str:
-    parts = [f"\n[Memory Root] {MEM}\n"]
-    fixed = MEM / "L1_insight" / "fixed_structure.md"
-    insight = MEM / "L1_insight" / "insight_index.md"
-    if fixed.exists():
-        parts.append(fixed.read_text(encoding="utf-8"))
-    if insight.exists():
-        parts.append("\n--- L1 Insight (auto-injected) ---\n" + insight.read_text(encoding="utf-8"))
+    parts = [f"\n[Memory Root] {_USER_MEM}\n"]
+    # Read from repo reference memory if it exists
+    for mem_root in (_REPO_MEM, _USER_MEM):
+        fixed = mem_root / "L1_insight" / "fixed_structure.md"
+        insight = mem_root / "L1_insight" / "insight_index.md"
+        if fixed.exists():
+            parts.append(fixed.read_text(encoding="utf-8"))
+        if insight.exists():
+            parts.append("\n--- L1 Insight (auto-injected) ---\n" + insight.read_text(encoding="utf-8"))
     parts.append("\n[Active Projects]\n" + _list_projects())
     return "\n".join(parts)
 
@@ -84,6 +93,7 @@ def log_access(path: str | os.PathLike) -> None:
     path = str(path)
     if "memory" not in path and "projects" not in path:
         return
+    ACCESS_STATS.parent.mkdir(parents=True, exist_ok=True)
     try:
         stats = json.loads(ACCESS_STATS.read_text(encoding="utf-8")) if ACCESS_STATS.exists() else {}
     except Exception:
@@ -100,7 +110,10 @@ def search_memory(query: str, layers: tuple[str, ...] = ("L1_insight", "L2_facts
     query = query.lower()
     if not query:
         return []
-    roots = [MEM / layer for layer in layers]
+    # Search both repo reference memory and user memory
+    roots = []
+    for mem_root in (_REPO_MEM, _USER_MEM):
+        roots.extend(mem_root / layer for layer in layers)
     if include_projects:
         roots.append(PROJECTS)
     hits: list[dict] = []
@@ -120,7 +133,7 @@ def search_memory(query: str, layers: tuple[str, ...] = ("L1_insight", "L2_facts
                 start = max(0, index - 60)
                 end = min(len(text), index + 120)
                 hits.append({
-                    "path": str(path.relative_to(ROOT)),
+                    "path": str(path.relative_to(ROOT)) if str(path).startswith(str(ROOT)) else str(path),
                     "hits": count,
                     "snippet": text[start:end].replace("\n", " "),
                 })

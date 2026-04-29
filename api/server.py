@@ -1,9 +1,10 @@
-"""Local HTTP API — bridges the Python backend to desktop app and Obsidian plugin."""
+"""Local HTTP API — bridges the Keel Python backend to desktop app."""
 from __future__ import annotations
 
 import json
 import os
 import sys
+import threading
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, UploadFile, File
@@ -19,12 +20,14 @@ from core.memory import (
 )
 from core.llm_client import load_clients_from_env, _find_kiro_cli
 from core import config as user_config
+from core.runtime import Runtime
 from tools import pm_tools, artifacts
 
-app = FastAPI(title="PM Second-Brain API", version="0.1.0")
+app = FastAPI(title="Keel API", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 _clients = None
+_runtime: Runtime | None = None
 
 
 def _get_clients():
@@ -32,6 +35,14 @@ def _get_clients():
     if _clients is None:
         _clients = load_clients_from_env()
     return _clients
+
+
+def _get_runtime() -> Runtime:
+    global _runtime
+    if _runtime is None:
+        _runtime = Runtime()
+        threading.Thread(target=_runtime.run_forever, daemon=True).start()
+    return _runtime
 
 
 # ---- Health ----
@@ -293,7 +304,7 @@ async def api_ingest_file(project: str, file: UploadFile = File(...)):
     return {"status": "success", "path": str(dest / file.filename)}
 
 
-# ---- Chat ----
+# ---- Chat (agentic) ----
 
 class ChatBody(BaseModel):
     message: str
@@ -302,25 +313,22 @@ class ChatBody(BaseModel):
 
 @app.post("/chat")
 def api_chat(body: ChatBody):
-    clients = _get_clients()
-    if not clients:
-        raise HTTPException(503, "No LLM providers available")
-    client = clients[0]
-    context = ""
+    runtime = _get_runtime()
+    query = body.message
     if body.project:
-        context = f"Active project: {body.project}\n"
-        p = PROJECTS / body.project
-        if p.exists():
-            for f in ("brief.md", "tasks.md"):
-                fp = p / f
-                if fp.exists():
-                    context += f"\n--- {f} ---\n{fp.read_text(encoding='utf-8')[:2000]}\n"
-    messages = [
-        {"role": "system", "content": "You are a PM second-brain assistant. Answer based on project data."},
-        {"role": "user", "content": context + body.message},
-    ]
-    response = client.backend.create_response(messages)
-    return {"response": response.content}
+        query = f"[Active project: {body.project}] {query}"
+    output_queue = runtime.put_task(query, source="api")
+    # Collect the full agent response
+    result = ""
+    while True:
+        try:
+            item = output_queue.get(timeout=120)
+        except Exception:
+            raise HTTPException(504, "Agent timed out")
+        if "done" in item:
+            result = item["done"]
+            break
+    return {"response": result}
 
 
 # ---- Templates ----
