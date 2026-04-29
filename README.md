@@ -1,63 +1,81 @@
-# karpathy-harness
+# PM Second-Brain Harness
 
-A greenfield LLM harness that combines:
+An LLM-powered second brain for project managers. Ingest notes, meeting transcripts, and project data — get insights, generate deliverables (PPT, Excel, Gantt charts, risk reports), and manage projects through conversation.
 
-- a minimal GenericAgent-style execution loop,
-- a Karpathy-style auditable memory/wiki system,
-- and layered steering and project persistence inspired by PM second-brain workflows.
+Built on [GenericAgent](https://github.com/lsdefine/GenericAgent) agentic patterns and [Karpathy LLM Wiki](https://x.com/karpathy/status/2015883857489522876) memory principles.
 
-## Repository layout
+## Quick Start
 
-- `agents/` role steering files
-- `.trellis/` Trellis workflow, tasks, workspace journals, and spec guidance
-- `core/` runtime, loop, handler, memory, and tool registry
-- `steering/` global system prompt, constitution, policies, and tool schema
-- `tools/` local tool implementations
-- `memory/` layered memory plus wiki/raw/schema storage
-- `projects/` per-project templates and workspaces
-- `evals/` smoke, regression, and benchmark checks
-- `scripts/` bootstrap, indexing, and validation helpers
-- `scheduled/` scheduled task definitions
-- `temp/` ephemeral run artifacts
+```bash
+# Start the API server
+python3 api/server.py
 
-## Core ideas
+# Open the desktop app (requires Tauri)
+cd app && pnpm install && pnpm tauri dev
 
-### Runtime kernel
-The runtime uses a compact loop with explicit tool dispatch and turn-by-turn continuation prompts. Tools return structured step outcomes so the loop can continue, stop, or hand off to the user.
+# Or use CLI directly
+python3 scripts/chat.py example-alpha-launch
+```
 
-### Memory model
-This repo uses two persistence modes:
+## Features
 
-1. **Operational memory** for checkpoints and episodic session logs.
-2. **Knowledge memory** for immutable raw sources, wiki pages, and governed schema/policy files.
+- **Conversational PM assistant** — ask questions about your projects, get grounded answers
+- **PM tools** — log decisions, meetings, tasks, RAID items, generate status reports
+- **Artifact generation** — PPT presentations, Excel reports, Gantt charts, risk matrices
+- **Template support** — upload your company's PPT/Excel templates, agent fills them
+- **Multi-project** — manage multiple projects, cross-project queries
+- **Karpathy wiki memory** — provenance discipline, append-only logs, conflict resolution
+- **Multi-provider LLM** — Kiro ACP (auto-detect), Anthropic, OpenAI, echo fallback
+- **Desktop app** — Tauri + React, plug-and-play for non-technical PMs
+- **CLI scripts** — power-user fallback, automation-friendly
+- **Scheduler** — auto-generate morning briefings and weekly reports
 
-### Steering model
-The control plane is file-based and layered:
+## Repository Layout
 
-1. `steering/CONSTITUTION.md`
-2. `steering/SYSTEM.md`
-3. `steering/AGENTS.md`
-4. `agents/*.md`
-5. `.trellis/workflow.md` + `.trellis/spec/*` (when present)
+```
+core/           Runtime kernel (loop, handler, memory, LLM clients)
+tools/          PM tools + artifact generation
+api/            FastAPI local HTTP server (port 8457)
+app/            Tauri desktop app (React + Tailwind)
+scripts/        CLI scripts (chat, ingest, generate, briefing)
+steering/       System prompts, constitution, tool schema
+memory/         Layered memory + wiki + governance
+projects/       Per-project workspaces
+templates/      PPT/Excel templates
+scheduled/      Scheduler configs + engine
+agents/         Role-specific steering files
+evals/          Smoke tests
+```
 
-### Memory boundary
+## CLI Scripts
 
-This repository intentionally keeps both memory systems:
+```bash
+python3 scripts/chat.py [project-slug]              # Interactive chat
+python3 scripts/ingest_note.py <slug> <file-or-text> # Ingest content
+python3 scripts/generate_artifact.py <slug> ppt      # Generate PPT
+python3 scripts/generate_artifact.py <slug> gantt     # Generate Gantt
+python3 scripts/run_briefing.py <slug>               # Status briefing
+python3 scripts/validate_repo.py                     # Validate structure
+```
 
-1. `.trellis/workspace/` and `.trellis/tasks/` are the primary workflow memory for active development sessions.
-2. `memory/` remains the durable harness-native knowledge base (wiki/raw/schema/episodes).
+## LLM Providers
 
-Rule of thumb:
-- Use Trellis files for task lifecycle and session continuity.
-- Use `memory/` for long-lived, project-level knowledge that should outlast task archives.
+Detected automatically in priority order:
+1. **Kiro ACP** — uses your Kiro OAuth login via `kiro-cli acp`
+2. **Anthropic** — set `ANTHROPIC_API_KEY`
+3. **OpenAI** — set `OPENAI_API_KEY`
+4. **Echo** — test fallback (always available)
 
-## Current status
+## Architecture
 
-This scaffold includes the initial runtime kernel, memory layer, steering files, project templates, and smoke tests. It is designed to be extended with additional tools, role prompts, schedulers, and provider backends without changing the core loop shape.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the full system diagram.
 
-## Next development targets
+## Tests
 
-- add richer tool coverage
-- add wiki ingestion and lint flows
-- add optional subagent reflection/scheduling workflows
-- add provider integrations and broader eval coverage
+```bash
+PYTHONPATH="." python3 -m pytest evals/smoke/ -v
+```
+
+## License
+
+MIT
