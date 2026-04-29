@@ -51,6 +51,7 @@ class ProjectCreate(BaseModel):
     slug: str
     title: str
     one_liner: str = ""
+    source_path: str = ""
 
 
 @app.get("/projects")
@@ -61,9 +62,9 @@ def get_projects():
 @app.post("/projects")
 def create_project_endpoint(body: ProjectCreate):
     try:
-        p = create_project(body.slug, body.title, body.one_liner)
+        p = create_project(body.slug, body.title, body.one_liner, body.source_path)
         return {"status": "created", "path": str(p)}
-    except (FileExistsError, ValueError) as e:
+    except (FileExistsError, FileNotFoundError, ValueError) as e:
         raise HTTPException(400, str(e))
 
 

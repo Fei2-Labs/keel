@@ -10,7 +10,8 @@ def new_project(args, anchor: str):
     slug = args.get("slug", "")
     title = args.get("title", slug)
     one_liner = args.get("one_liner", "")
-    project_dir = create_project(slug, title, one_liner)
+    source_path = args.get("source_path", "")
+    project_dir = create_project(slug, title, one_liner, source_path)
     return StepOutcome({"status": "created", "path": str(project_dir)}, next_prompt=anchor)
 
 

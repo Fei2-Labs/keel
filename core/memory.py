@@ -127,18 +127,25 @@ def search_memory(query: str, layers: tuple[str, ...] = ("L1_insight", "L2_facts
 TEMPLATE_FILES = ("brief.md", "plan.md", "tasks.md", "decisions.md", "raid.md", "stakeholders.md", "retro.md")
 
 
-def create_project(slug: str, title: str, one_liner: str = "") -> Path:
+def create_project(slug: str, title: str, one_liner: str = "", source_path: str = "") -> Path:
     slug = re.sub(r"[^a-z0-9_-]+", "-", slug.lower()).strip("-")
     if not slug:
         raise ValueError("Empty project slug after normalization.")
     destination = PROJECTS / slug
     if destination.exists():
         raise FileExistsError(f"Project already exists: {destination}")
-    template = PROJECTS / "_template"
-    if not template.exists():
-        raise FileNotFoundError(f"Missing template: {template}")
-    import shutil
-    shutil.copytree(template, destination)
+    if source_path:
+        src = Path(source_path)
+        if not src.is_dir():
+            raise FileNotFoundError(f"Source folder not found: {source_path}")
+        import shutil
+        shutil.copytree(src, destination)
+    else:
+        template = PROJECTS / "_template"
+        if not template.exists():
+            raise FileNotFoundError(f"Missing template: {template}")
+        import shutil
+        shutil.copytree(template, destination)
     brief = destination / "brief.md"
     if brief.exists():
         body = brief.read_text(encoding="utf-8")

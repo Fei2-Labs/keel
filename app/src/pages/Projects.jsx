@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
-import { Plus, FolderOpen, FileText, AlertTriangle, CheckSquare, Users } from "lucide-react";
+import { open } from "@tauri-apps/plugin-dialog";
+import { Plus, FolderOpen, FolderInput, FileText, AlertTriangle, CheckSquare, Users } from "lucide-react";
 
 function ProjectDetail({ slug }) {
   const [data, setData] = useState(null);
@@ -38,16 +39,24 @@ export default function Projects() {
   const [projects, setProjects] = useState([]);
   const [selected, setSelected] = useState(null);
   const [showCreate, setShowCreate] = useState(false);
-  const [form, setForm] = useState({ slug: "", title: "", one_liner: "" });
+  const [form, setForm] = useState({ slug: "", title: "", one_liner: "", source_path: "" });
 
   useEffect(() => { api.projects().then((d) => setProjects(d.projects || [])).catch(() => {}); }, []);
+
+  async function pickFolder() {
+    const selected = await open({ directory: true, title: "Choose existing project folder" });
+    if (selected) {
+      const name = selected.split("/").pop().split("\\").pop();
+      setForm((f) => ({ ...f, source_path: selected, slug: f.slug || name, title: f.title || name }));
+    }
+  }
 
   async function create() {
     if (!form.slug || !form.title) return;
     await api.createProject(form);
     setProjects((p) => [...p, form.slug]);
     setShowCreate(false);
-    setForm({ slug: "", title: "", one_liner: "" });
+    setForm({ slug: "", title: "", one_liner: "", source_path: "" });
     setSelected(form.slug);
   }
 
@@ -61,13 +70,22 @@ export default function Projects() {
       </div>
       {showCreate && (
         <div className="bg-surface border border-border rounded-xl p-4 space-y-3">
+          <div className="flex gap-2">
+            <button onClick={pickFolder} className="flex items-center gap-1.5 border border-border rounded-lg px-3 py-2 text-sm hover:bg-bg cursor-pointer">
+              <FolderInput size={16} /> Choose Existing Folder
+            </button>
+            {form.source_path && <span className="text-xs text-text-muted self-center truncate max-w-xs">{form.source_path}</span>}
+          </div>
+          {!form.source_path && <p className="text-xs text-text-muted">Or create a new empty project:</p>}
           <input placeholder="Slug (e.g. alpha-launch)" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })}
             className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-bg" />
           <input placeholder="Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })}
             className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-bg" />
           <input placeholder="One-liner (optional)" value={form.one_liner} onChange={(e) => setForm({ ...form, one_liner: e.target.value })}
             className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-bg" />
-          <button onClick={create} className="bg-primary text-white text-sm px-4 py-2 rounded-lg hover:bg-primary-light cursor-pointer">Create</button>
+          <button onClick={create} className="bg-primary text-white text-sm px-4 py-2 rounded-lg hover:bg-primary-light cursor-pointer">
+            {form.source_path ? "Import Folder" : "Create"}
+          </button>
         </div>
       )}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
