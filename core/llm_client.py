@@ -111,6 +111,147 @@ class AnthropicBackend:
         return FakeResponse(content="".join(text_parts), tool_calls=tool_calls, thinking="".join(thinking_parts))
 
 
+class OpenAIBackend:
+    model = os.environ.get("OPENAI_MODEL", "gpt-4o")
+
+    def __init__(self, api_key: str, api_base: str | None = None):
+        self.api_key = api_key
+        self.api_base = (api_base or os.environ.get("OPENAI_BASE_URL") or "https://api.openai.com").rstrip("/")
+        self.history: list[dict] = []
+        self.extra_sys_prompt = ""
+
+    def create_response(self, messages, tools=None):
+        headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
+        payload: dict = {
+            "model": os.environ.get("OPENAI_MODEL", self.model),
+            "max_tokens": int(os.environ.get("OPENAI_MAX_TOKENS", "4096")),
+            "messages": messages,
+        }
+        if tools:
+            payload["tools"] = tools
+        resp = requests.post(f"{self.api_base}/v1/chat/completions", headers=headers, json=payload, timeout=300)
+        resp.raise_for_status()
+        choice = resp.json()["choices"][0]
+        msg = choice.get("message", {})
+        tool_calls: list[FakeToolCall] = []
+        for tc in msg.get("tool_calls") or []:
+            fn = tc.get("function", {})
+            tool_calls.append(FakeToolCall(id=tc.get("id", ""), function=FakeToolFunction(name=fn.get("name", ""), arguments=fn.get("arguments", "{}"))))
+        return FakeResponse(content=msg.get("content") or "", tool_calls=tool_calls)
+
+
+class KiroAcpBackend:
+    """Kiro ACP backend — JSON-RPC over stdin/stdout of `kiro-cli acp`."""
+    model = "kiro"
+
+    def __init__(self, kiro_bin: str = "kiro-cli", kiro_model: str | None = None):
+        self.kiro_bin = kiro_bin
+        self.kiro_model = kiro_model
+        self.history: list[dict] = []
+        self.extra_sys_prompt = ""
+
+    def _build_prompt(self, messages: list[dict]) -> str:
+        parts: list[str] = []
+        for msg in messages:
+            role = msg.get("role", "user")
+            content = msg.get("content", "")
+            if isinstance(content, list):
+                content = "\n".join(b.get("text", "") for b in content if isinstance(b, dict))
+            if content:
+                parts.append(f"[{role}]\n{content}")
+        return "\n\n".join(parts)
+
+    def create_response(self, messages, tools=None):
+        import subprocess
+        prompt = self._build_prompt(messages)
+        args = [self.kiro_bin, "acp", "--trust-all-tools"]
+        if self.kiro_model:
+            args.extend(["--model", self.kiro_model])
+        proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        rpc_id = 0
+
+        def send(method: str, params: dict) -> dict | None:
+            nonlocal rpc_id
+            rpc_id += 1
+            req = json.dumps({"jsonrpc": "2.0", "id": rpc_id, "method": method, "params": params})
+            proc.stdin.write(req + "\n")
+            proc.stdin.flush()
+            while True:
+                line = proc.stdout.readline()
+                if not line:
+                    return None
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    msg = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if msg.get("id") == rpc_id:
+                    if "error" in msg:
+                        raise RuntimeError(msg["error"].get("message", "ACP error"))
+                    return msg.get("result")
+
+        output_parts: list[str] = []
+
+        def drain_notifications():
+            import select
+            while select.select([proc.stdout], [], [], 0.1)[0]:
+                line = proc.stdout.readline()
+                if not line:
+                    break
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    msg = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if "method" in msg and "id" not in msg:
+                    params = msg.get("params", {})
+                    update = params.get("update", params)
+                    kind = update.get("sessionUpdate") or update.get("type") or ""
+                    if kind in ("agent_message_chunk", "AgentMessageChunk"):
+                        content = update.get("content", update)
+                        text = content.get("text", "") if isinstance(content, dict) else ""
+                        if text:
+                            output_parts.append(text)
+
+        try:
+            send("initialize", {"protocolVersion": 1, "clientCapabilities": {}, "clientInfo": {"name": "pm-harness", "title": "PM Harness", "version": "0.1.0"}})
+            result = send("session/new", {"cwd": os.getcwd(), "mcpServers": []})
+            session_id = ""
+            if isinstance(result, dict):
+                session_id = result.get("sessionId", "")
+            if not session_id:
+                return FakeResponse(content="[Error] Kiro ACP did not return a sessionId.\n<summary>ACP session failed.</summary>")
+            send("session/prompt", {"sessionId": session_id, "prompt": [{"type": "text", "text": prompt}]})
+            drain_notifications()
+        finally:
+            try:
+                proc.stdin.close()
+            except Exception:
+                pass
+            proc.wait(timeout=30)
+
+        text = "".join(output_parts)
+        if not text:
+            stderr = proc.stderr.read() if proc.stderr else ""
+            text = f"[Kiro ACP returned no output]\n{stderr}\n<summary>ACP empty response.</summary>"
+        return FakeResponse(content=text)
+
+
+def _find_kiro_cli() -> str | None:
+    import shutil
+    kiro_bin = os.environ.get("KIRO_BIN", "kiro-cli")
+    if shutil.which(kiro_bin):
+        return kiro_bin
+    for candidate in ("kiro-cli", "kiro"):
+        if shutil.which(candidate):
+            return candidate
+    return None
+
+
 class LLMClient:
     def __init__(self, backend=None):
         self.backend = backend or EchoBackend()
@@ -164,8 +305,14 @@ def trim_messages_history(history, context_win):
 
 def load_clients_from_env() -> list[LLMClient]:
     clients: list[LLMClient] = []
+    kiro_bin = _find_kiro_cli()
+    if kiro_bin:
+        clients.append(LLMClient(KiroAcpBackend(kiro_bin, os.environ.get("KIRO_MODEL"))))
     anthropic_key = os.environ.get("ANTHROPIC_API_KEY")
     if anthropic_key:
         clients.append(LLMClient(AnthropicBackend(anthropic_key)))
+    openai_key = os.environ.get("OPENAI_API_KEY")
+    if openai_key:
+        clients.append(LLMClient(OpenAIBackend(openai_key)))
     clients.append(LLMClient())
     return clients
