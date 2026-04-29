@@ -1,0 +1,333 @@
+"""Local HTTP API — bridges the Python backend to desktop app and Obsidian plugin."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, UploadFile, File
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from core.memory import (
+    PROJECTS, create_project, list_projects, search_memory,
+    append_episode, read_episodes,
+)
+from core.llm_client import load_clients_from_env, _find_kiro_cli
+from tools import pm_tools, artifacts
+
+app = FastAPI(title="PM Second-Brain API", version="0.1.0")
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+_clients = None
+
+
+def _get_clients():
+    global _clients
+    if _clients is None:
+        _clients = load_clients_from_env()
+    return _clients
+
+
+# ---- Health ----
+
+@app.get("/health")
+def health():
+    kiro = _find_kiro_cli()
+    return {
+        "status": "ok",
+        "kiro_cli": kiro or "not found",
+        "providers": [c.backend.__class__.__name__ for c in _get_clients()],
+    }
+
+
+# ---- Projects ----
+
+class ProjectCreate(BaseModel):
+    slug: str
+    title: str
+    one_liner: str = ""
+
+
+@app.get("/projects")
+def get_projects():
+    return {"projects": list_projects()}
+
+
+@app.post("/projects")
+def create_project_endpoint(body: ProjectCreate):
+    try:
+        p = create_project(body.slug, body.title, body.one_liner)
+        return {"status": "created", "path": str(p)}
+    except (FileExistsError, ValueError) as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/projects/{slug}")
+def get_project(slug: str):
+    p = PROJECTS / slug
+    if not p.exists():
+        raise HTTPException(404, f"Project {slug} not found")
+    files = {}
+    for f in ("brief.md", "tasks.md", "decisions.md", "raid.md", "stakeholders.md", "plan.md"):
+        fp = p / f
+        if fp.exists():
+            files[f] = fp.read_text(encoding="utf-8")
+    meetings = []
+    md = p / "meetings"
+    if md.exists():
+        meetings = sorted([m.name for m in md.glob("*.md")], reverse=True)
+    deliverables = []
+    dd = p / "deliverables"
+    if dd.exists():
+        deliverables = sorted([d.name for d in dd.iterdir() if d.is_file()], reverse=True)
+    return {"slug": slug, "files": files, "meetings": meetings, "deliverables": deliverables}
+
+
+# ---- PM Tools ----
+
+class DecisionBody(BaseModel):
+    project: str
+    title: str
+    decision: str
+    status: str = "Accepted"
+    context: str = ""
+    consequences: str = ""
+    owner: str = ""
+
+
+@app.post("/tools/log-decision")
+def api_log_decision(body: DecisionBody):
+    r = pm_tools.log_decision(body.model_dump(), anchor="")
+    return r.data
+
+
+class MeetingBody(BaseModel):
+    project: str | None = None
+    title: str
+    date: str = ""
+    attendees: list[str] = []
+    notes: str = ""
+    decisions: str = ""
+    actions: str = ""
+    questions: str = ""
+
+
+@app.post("/tools/log-meeting")
+def api_log_meeting(body: MeetingBody):
+    r = pm_tools.log_meeting(body.model_dump(), anchor="")
+    return r.data
+
+
+class TaskBody(BaseModel):
+    project: str
+    op: str = "add"
+    id: str = ""
+    title: str = ""
+    status: str = ""
+    owner: str = ""
+    due: str = ""
+
+
+@app.post("/tools/update-tasks")
+def api_update_tasks(body: TaskBody):
+    r = pm_tools.update_tasks(body.model_dump(), anchor="")
+    return r.data
+
+
+@app.post("/tools/status-report/{slug}")
+def api_status_report(slug: str):
+    r = pm_tools.status_report({"project": slug}, anchor="")
+    return r.data
+
+
+@app.post("/tools/raid-review")
+def api_raid_review(body: dict):
+    r = pm_tools.raid_review(body, anchor="")
+    return r.data if isinstance(r.data, dict) else {"content": r.data}
+
+
+# ---- Artifacts ----
+
+class PptBody(BaseModel):
+    project: str
+    title: str = ""
+    template: str = ""
+    slides: list[dict] = []
+
+
+@app.post("/artifacts/ppt")
+def api_generate_ppt(body: PptBody):
+    r = artifacts.generate_ppt(body.model_dump(), anchor="")
+    return r.data
+
+
+class ExcelBody(BaseModel):
+    project: str
+    title: str = ""
+    template: str = ""
+    headers: list[str] = []
+    rows: list = []
+
+
+@app.post("/artifacts/excel")
+def api_generate_excel(body: ExcelBody):
+    r = artifacts.generate_excel(body.model_dump(), anchor="")
+    return r.data
+
+
+class GanttBody(BaseModel):
+    project: str
+    tasks: list[dict]
+
+
+@app.post("/artifacts/gantt")
+def api_generate_gantt(body: GanttBody):
+    r = artifacts.generate_gantt(body.model_dump(), anchor="")
+    return r.data
+
+
+class RiskBody(BaseModel):
+    project: str
+    risks: list[dict] = []
+
+
+@app.post("/artifacts/risk-matrix")
+def api_generate_risk_matrix(body: RiskBody):
+    r = artifacts.generate_risk_matrix(body.model_dump(), anchor="")
+    return r.data
+
+
+# ---- Memory / Search ----
+
+class SearchBody(BaseModel):
+    query: str
+    max_hits: int = 20
+
+
+@app.post("/memory/search")
+def api_search(body: SearchBody):
+    return {"results": search_memory(body.query, max_hits=body.max_hits)}
+
+
+@app.get("/memory/episodes")
+def api_episodes(limit: int = 50, project: str | None = None):
+    return {"episodes": read_episodes(limit=limit, project=project)}
+
+
+# ---- Ingest ----
+
+class IngestBody(BaseModel):
+    project: str
+    content: str
+    title: str = ""
+    kind: str = "note"
+
+
+@app.post("/ingest")
+def api_ingest(body: IngestBody):
+    p = PROJECTS / body.project
+    if not p.exists():
+        raise HTTPException(404, f"Project {body.project} not found")
+    from datetime import datetime
+    import re
+    title = body.title or "untitled"
+    fname = f"{datetime.now():%Y-%m-%d}_{re.sub(r'[^a-z0-9-]+', '-', title.lower()).strip('-')}.md"
+    dest = p / "notes"
+    dest.mkdir(exist_ok=True)
+    (dest / fname).write_text(body.content, encoding="utf-8")
+    append_episode(f"Ingested {body.kind}: {title}", kind="ingest", project=body.project)
+    return {"status": "success", "path": str(dest / fname)}
+
+
+@app.post("/ingest/file")
+async def api_ingest_file(project: str, file: UploadFile = File(...)):
+    p = PROJECTS / project
+    if not p.exists():
+        raise HTTPException(404, f"Project {project} not found")
+    dest = p / "notes"
+    dest.mkdir(exist_ok=True)
+    content = await file.read()
+    (dest / file.filename).write_bytes(content)
+    append_episode(f"Ingested file: {file.filename}", kind="ingest", project=project)
+    return {"status": "success", "path": str(dest / file.filename)}
+
+
+# ---- Chat ----
+
+class ChatBody(BaseModel):
+    message: str
+    project: str | None = None
+
+
+@app.post("/chat")
+def api_chat(body: ChatBody):
+    clients = _get_clients()
+    if not clients:
+        raise HTTPException(503, "No LLM providers available")
+    client = clients[0]
+    context = ""
+    if body.project:
+        context = f"Active project: {body.project}\n"
+        p = PROJECTS / body.project
+        if p.exists():
+            for f in ("brief.md", "tasks.md"):
+                fp = p / f
+                if fp.exists():
+                    context += f"\n--- {f} ---\n{fp.read_text(encoding='utf-8')[:2000]}\n"
+    messages = [
+        {"role": "system", "content": "You are a PM second-brain assistant. Answer based on project data."},
+        {"role": "user", "content": context + body.message},
+    ]
+    response = client.backend.create_response(messages)
+    return {"response": response.content}
+
+
+# ---- Templates ----
+
+@app.post("/templates/{kind}")
+async def upload_template(kind: str, file: UploadFile = File(...)):
+    if kind not in ("ppt", "xlsx"):
+        raise HTTPException(400, f"Invalid template kind: {kind}")
+    dest = ROOT / "templates" / kind
+    dest.mkdir(parents=True, exist_ok=True)
+    content = await file.read()
+    (dest / file.filename).write_bytes(content)
+    return {"status": "uploaded", "path": str(dest / file.filename)}
+
+
+@app.get("/templates/{kind}")
+def list_templates(kind: str):
+    if kind not in ("ppt", "xlsx"):
+        raise HTTPException(400, f"Invalid template kind: {kind}")
+    d = ROOT / "templates" / kind
+    if not d.exists():
+        return {"templates": []}
+    return {"templates": [f.name for f in d.iterdir() if f.is_file()]}
+
+
+# ---- Providers ----
+
+@app.get("/providers")
+def get_providers():
+    clients = _get_clients()
+    return {
+        "providers": [
+            {"name": c.backend.__class__.__name__, "model": getattr(c.backend, "model", "unknown")}
+            for c in clients
+        ],
+        "kiro_cli": _find_kiro_cli(),
+    }
+
+
+def start(host: str = "127.0.0.1", port: int = 8457):
+    import uvicorn
+    uvicorn.run(app, host=host, port=port)
+
+
+if __name__ == "__main__":
+    start()
