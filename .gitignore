@@ -1,13 +1,92 @@
+# ─────────────────────────────────────────────────────────────
+# Secrets & credentials
+# ─────────────────────────────────────────────────────────────
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.pfx
+credentials*.json
+secrets*.json
+mykey*.py
+auth.json
+.kiro/
+.anthropic/
+.openai/
+
+# ─────────────────────────────────────────────────────────────
+# User data the harness produces (may contain confidential PM content)
+# ─────────────────────────────────────────────────────────────
+projects/*/raw/
+projects/*/.local/
+projects/*/notes/raw/
+memory/raw/
+memory/L4_episodes/*.jsonl
+projects/*/deliverables/
+!projects/example-alpha-launch/deliverables/
+
+# ─────────────────────────────────────────────────────────────
+# Per-developer / per-machine
+# ─────────────────────────────────────────────────────────────
 AGENTS.md
 .trellis/
 .cursor/
 .claude/
+.github/
 
+# ─────────────────────────────────────────────────────────────
+# Python
+# ─────────────────────────────────────────────────────────────
 __pycache__/
 *.pyc
-.DS_Store
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+venv/
+.venv/
+env/
+*.egg-info/
+.coverage
+htmlcov/
+
+# ─────────────────────────────────────────────────────────────
+# Node / pnpm / Tauri
+# ─────────────────────────────────────────────────────────────
 app/node_modules/
 app/dist/
+app/.pnpm-store/
+app/npm-debug.log*
+app/pnpm-debug.log*
 app/src-tauri/target/
-projects/_test_pm_smoke/
+app/src-tauri/WixTools/
+
+# ─────────────────────────────────────────────────────────────
+# Editor
+# ─────────────────────────────────────────────────────────────
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# ─────────────────────────────────────────────────────────────
+# OS
+# ─────────────────────────────────────────────────────────────
+.DS_Store
 *.DS_Store
+Thumbs.db
+desktop.ini
+
+# ─────────────────────────────────────────────────────────────
+# Logs & backups
+# ─────────────────────────────────────────────────────────────
+*.log
+logs/
+*.bak
+*.orig
+
+# ─────────────────────────────────────────────────────────────
+# Test residue
+# ─────────────────────────────────────────────────────────────
+projects/_test_pm_smoke/
