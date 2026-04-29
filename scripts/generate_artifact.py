@@ -33,7 +33,16 @@ def main():
     if template:
         args["template"] = template
     if kind == "gantt":
-        args["tasks"] = []
+        from pathlib import Path
+        import re
+        tasks_md = Path(f"projects/{slug}/tasks.md")
+        gantt_tasks = []
+        if tasks_md.exists():
+            for line in tasks_md.read_text().splitlines():
+                m = re.match(r"\|\s*(T\d+)\s*\|\s*(\w+)\s*\|\s*(\w+)\s*\|\s*([\d-]+)\s*\|\s*(.+?)\s*\|", line)
+                if m:
+                    gantt_tasks.append({"name": m.group(5).strip(), "start": "2026-04-29", "end": m.group(4)})
+        args["tasks"] = gantt_tasks or [{"name": "Sample", "start": "2026-04-29", "end": "2026-05-15"}]
 
     result = TYPES[kind](args, anchor="")
     data = result.data

@@ -9,3 +9,5 @@ __pycache__/
 app/node_modules/
 app/dist/
 app/src-tauri/target/
+projects/_test_pm_smoke/
+*.DS_Store
