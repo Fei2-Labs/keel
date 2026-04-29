@@ -90,3 +90,4 @@ logs/
 # Test residue
 # ─────────────────────────────────────────────────────────────
 projects/_test_pm_smoke/
+memory/episodes/
