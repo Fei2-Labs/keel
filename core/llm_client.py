@@ -141,7 +141,12 @@ class OpenAIBackend:
 
 
 class KiroAcpBackend:
-    """Kiro ACP backend — JSON-RPC over stdin/stdout of `kiro-cli acp`."""
+    """Kiro ACP backend — JSON-RPC over stdin/stdout of `kiro-cli acp`.
+
+    Embeds tool schemas in the prompt so the LLM can emit <tool_call> blocks,
+    which are parsed into FakeToolCall objects for the agent loop.
+    Keeps a persistent ACP process + session across turns.
+    """
     model = "kiro"
 
     def __init__(self, kiro_bin: str = "kiro-cli", kiro_model: str | None = None):
@@ -149,8 +154,137 @@ class KiroAcpBackend:
         self.kiro_model = kiro_model
         self.history: list[dict] = []
         self.extra_sys_prompt = ""
+        self._proc = None
+        self._session_id = ""
+        self._rpc_id = 0
+        self._tools_prompt = ""
 
-    def _build_prompt(self, messages: list[dict]) -> str:
+    def _ensure_session(self):
+        import subprocess
+        if self._proc and self._proc.poll() is None and self._session_id:
+            return
+        if self._proc:
+            try:
+                self._proc.stdin.close()
+            except Exception:
+                pass
+            try:
+                self._proc.kill()
+            except Exception:
+                pass
+        args = [self.kiro_bin, "acp", "--trust-all-tools"]
+        if self.kiro_model:
+            args.extend(["--model", self.kiro_model])
+        self._proc = subprocess.Popen(
+            args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, text=True,
+        )
+        self._rpc_id = 0
+        self._send("initialize", {
+            "protocolVersion": 1, "clientCapabilities": {},
+            "clientInfo": {"name": "keel", "title": "Keel", "version": "0.1.0"},
+        })
+        result = self._send("session/new", {"cwd": os.getcwd(), "mcpServers": []})
+        self._session_id = result.get("sessionId", "") if isinstance(result, dict) else ""
+
+    def _send(self, method: str, params: dict) -> dict | None:
+        self._rpc_id += 1
+        target_id = self._rpc_id
+        req = json.dumps({"jsonrpc": "2.0", "id": target_id, "method": method, "params": params})
+        self._proc.stdin.write(req + "\n")
+        self._proc.stdin.flush()
+        import select
+        deadline = __import__("time").time() + 120
+        while __import__("time").time() < deadline:
+            if select.select([self._proc.stdout], [], [], 0.5)[0]:
+                line = self._proc.stdout.readline().strip()
+                if not line:
+                    continue
+                try:
+                    msg = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if msg.get("id") == target_id:
+                    if "error" in msg:
+                        raise RuntimeError(msg["error"].get("message", "ACP error"))
+                    return msg.get("result")
+        return None
+
+    def _drain_response(self, prompt_rpc_id: int) -> str:
+        """Read chunks until the prompt RPC response arrives."""
+        import select, time
+        parts: list[str] = []
+        deadline = time.time() + 120
+        while time.time() < deadline:
+            if select.select([self._proc.stdout], [], [], 2.0)[0]:
+                line = self._proc.stdout.readline().strip()
+                if not line:
+                    continue
+                try:
+                    msg = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                # RPC response = streaming is done
+                if msg.get("id") == prompt_rpc_id:
+                    break
+                if "method" in msg and "id" not in msg:
+                    update = msg.get("params", {}).get("update", msg.get("params", {}))
+                    kind = update.get("sessionUpdate") or ""
+                    if kind in ("agent_message_chunk", "AgentMessageChunk"):
+                        text = update.get("content", {}).get("text", "")
+                        if text:
+                            parts.append(text)
+        return "".join(parts)
+
+    @staticmethod
+    def _build_tools_prompt(tools: list[dict] | None) -> str:
+        if not tools:
+            return ""
+        lines = ["\n## Available Tools\n",
+                 "When you need to use a tool, output EXACTLY this format:\n",
+                 "<tool_call>",
+                 '{"name": "tool_name", "arguments": {"param": "value"}}',
+                 "</tool_call>\n",
+                 "You may output multiple tool_call blocks. Tools:\n"]
+        for tool in tools:
+            fn = tool.get("function", tool)
+            name = fn.get("name", "")
+            desc = fn.get("description", "")
+            params = fn.get("parameters", {})
+            required = params.get("required", [])
+            props = params.get("properties", {})
+            prop_strs = []
+            for pname, pdef in props.items():
+                req = " (required)" if pname in required else ""
+                prop_strs.append(f"    {pname}: {pdef.get('type', 'string')}{req}")
+            lines.append(f"### {name}\n{desc}")
+            if prop_strs:
+                lines.append("  Parameters:\n" + "\n".join(prop_strs))
+            lines.append("")
+        return "\n".join(lines)
+
+    @staticmethod
+    def _parse_tool_calls(text: str) -> tuple[str, list[FakeToolCall]]:
+        calls: list[FakeToolCall] = []
+        clean = text
+        for match in re.finditer(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", text, re.DOTALL):
+            try:
+                data = json.loads(match.group(1))
+                name = data.get("name", "")
+                args = data.get("arguments", {})
+                if isinstance(args, str):
+                    args = json.loads(args)
+                calls.append(FakeToolCall(
+                    id=f"tc_{len(calls)}",
+                    function=FakeToolFunction(name=name, arguments=json.dumps(args, ensure_ascii=False)),
+                ))
+            except (json.JSONDecodeError, KeyError):
+                continue
+        if calls:
+            clean = re.sub(r"<tool_call>\s*\{.*?\}\s*</tool_call>", "", text, flags=re.DOTALL).strip()
+        return clean, calls
+
+    def _build_prompt(self, messages: list[dict], tools: list[dict] | None = None) -> str:
         parts: list[str] = []
         for msg in messages:
             role = msg.get("role", "user")
@@ -159,86 +293,37 @@ class KiroAcpBackend:
                 content = "\n".join(b.get("text", "") for b in content if isinstance(b, dict))
             if content:
                 parts.append(f"[{role}]\n{content}")
-        return "\n\n".join(parts)
+        prompt = "\n\n".join(parts)
+        tools_section = self._build_tools_prompt(tools)
+        if tools_section:
+            prompt = tools_section + "\n\n" + prompt
+        return prompt
 
     def create_response(self, messages, tools=None):
-        import subprocess
-        prompt = self._build_prompt(messages)
-        args = [self.kiro_bin, "acp", "--trust-all-tools"]
-        if self.kiro_model:
-            args.extend(["--model", self.kiro_model])
-        proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        rpc_id = 0
-
-        def send(method: str, params: dict) -> dict | None:
-            nonlocal rpc_id
-            rpc_id += 1
-            req = json.dumps({"jsonrpc": "2.0", "id": rpc_id, "method": method, "params": params})
-            proc.stdin.write(req + "\n")
-            proc.stdin.flush()
-            while True:
-                line = proc.stdout.readline()
-                if not line:
-                    return None
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    msg = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                if msg.get("id") == rpc_id:
-                    if "error" in msg:
-                        raise RuntimeError(msg["error"].get("message", "ACP error"))
-                    return msg.get("result")
-
-        output_parts: list[str] = []
-
-        def drain_notifications():
-            import select
-            while select.select([proc.stdout], [], [], 0.1)[0]:
-                line = proc.stdout.readline()
-                if not line:
-                    break
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    msg = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                if "method" in msg and "id" not in msg:
-                    params = msg.get("params", {})
-                    update = params.get("update", params)
-                    kind = update.get("sessionUpdate") or update.get("type") or ""
-                    if kind in ("agent_message_chunk", "AgentMessageChunk"):
-                        content = update.get("content", update)
-                        text = content.get("text", "") if isinstance(content, dict) else ""
-                        if text:
-                            output_parts.append(text)
-
         try:
-            send("initialize", {"protocolVersion": 1, "clientCapabilities": {}, "clientInfo": {"name": "pm-harness", "title": "PM Harness", "version": "0.1.0"}})
-            result = send("session/new", {"cwd": os.getcwd(), "mcpServers": []})
-            session_id = ""
-            if isinstance(result, dict):
-                session_id = result.get("sessionId", "")
-            if not session_id:
-                return FakeResponse(content="[Error] Kiro ACP did not return a sessionId.\n<summary>ACP session failed.</summary>")
-            send("session/prompt", {"sessionId": session_id, "prompt": [{"type": "text", "text": prompt}]})
-            drain_notifications()
-        finally:
-            try:
-                proc.stdin.close()
-            except Exception:
-                pass
-            proc.wait(timeout=30)
+            self._ensure_session()
+            if not self._session_id:
+                return FakeResponse(content="[Error] Kiro ACP session failed.")
+            prompt = self._build_prompt(messages, tools)
+            # Fire prompt RPC without waiting — chunks arrive before the response
+            self._rpc_id += 1
+            prompt_rpc_id = self._rpc_id
+            req = json.dumps({"jsonrpc": "2.0", "id": prompt_rpc_id, "method": "session/prompt", "params": {
+                "sessionId": self._session_id,
+                "prompt": [{"type": "text", "text": prompt}],
+            }})
+            self._proc.stdin.write(req + "\n")
+            self._proc.stdin.flush()
+            text = self._drain_response(prompt_rpc_id)
+        except Exception as exc:
+            self._proc = None
+            self._session_id = ""
+            return FakeResponse(content=f"[Kiro ACP error: {exc}]")
 
-        text = "".join(output_parts)
         if not text:
-            stderr = proc.stderr.read() if proc.stderr else ""
-            text = f"[Kiro ACP returned no output]\n{stderr}\n<summary>ACP empty response.</summary>"
-        return FakeResponse(content=text)
+            return FakeResponse(content="[Kiro ACP returned no output]")
+        clean_text, tool_calls = self._parse_tool_calls(text)
+        return FakeResponse(content=clean_text, tool_calls=tool_calls)
 
 
 def _find_kiro_cli() -> str | None:
