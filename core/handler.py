@@ -8,7 +8,7 @@ from typing import Any
 
 from .agent_loop import BaseHandler, StepOutcome
 from .memory import ROOT, get_global_memory, append_episode, log_access, search_memory
-from tools import ask_user, code_run, file_ops, pm_tools, project_tools, working_memory_tools
+from tools import artifacts, ask_user, code_run, file_ops, pm_tools, project_tools, working_memory_tools
 
 
 class HarnessHandler(BaseHandler):
@@ -103,6 +103,18 @@ class HarnessHandler(BaseHandler):
 
     def do_raid_review(self, args, response):
         return pm_tools.raid_review(args, anchor=self._anchor(skip=False))
+
+    def do_generate_ppt(self, args, response):
+        return artifacts.generate_ppt(args, anchor=self._anchor(skip=False))
+
+    def do_generate_excel(self, args, response):
+        return artifacts.generate_excel(args, anchor=self._anchor(skip=False))
+
+    def do_generate_gantt(self, args, response):
+        return artifacts.generate_gantt(args, anchor=self._anchor(skip=False))
+
+    def do_generate_risk_matrix(self, args, response):
+        return artifacts.generate_risk_matrix(args, anchor=self._anchor(skip=False))
 
     def do_no_tool(self, args, response):
         content = (getattr(response, "content", "") or "").strip()
