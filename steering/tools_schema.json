@@ -146,7 +146,7 @@
     "type": "function",
     "function": {
       "name": "update_working_checkpoint",
-      "description": "Update short-lived working memory for the current task.",
+      "description": "Update short-lived working memory. Use key_info/related_sop for the well-known slots, or supply arbitrary key+value pairs for additional slots. Pass delete=true with key to remove a slot.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -155,8 +155,53 @@
           },
           "related_sop": {
             "type": "string"
+          },
+          "key": {
+            "type": "string",
+            "description": "Custom slot name (e.g. current_file, target_user)"
+          },
+          "value": {
+            "type": "string",
+            "description": "Value to store under `key`"
+          },
+          "delete": {
+            "type": "boolean",
+            "description": "If true with key, remove that slot"
           }
         }
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "spawn_subagent",
+      "description": "Spawn an isolated subagent with a fresh context. Use this when intermediate tool outputs (e.g., reading 10 files to summarize) would clutter your own context — only the final result returns. Default waits up to `timeout` seconds.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string",
+            "description": "Self-contained instructions for the subagent"
+          },
+          "name": {
+            "type": "string",
+            "description": "Optional task directory name (auto-generated if omitted)"
+          },
+          "wait": {
+            "type": "boolean",
+            "description": "Block until subagent finishes (default true)"
+          },
+          "timeout": {
+            "type": "integer",
+            "description": "Seconds to wait before returning partial output (default 300)"
+          },
+          "llm_no": {
+            "type": "integer",
+            "description": "Index of LLM client to use (default 0)"
+          }
+        },
+        "required": ["task"]
       }
     }
   },

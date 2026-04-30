@@ -9,13 +9,33 @@ import re
 import subprocess
 import sys
 import threading
+from datetime import datetime
 from pathlib import Path
+
+_SLASH_HELP = """Slash commands:
+  /clear [--keep-working]   Drop history (and working slots unless --keep-working).
+  /compact [hint]           Summarize history with the current LLM. Hint steers the digest.
+  /rewind [N]               Drop the last N history lines (default 1).
+  /save <name>              Persist {history, working} to memory/sessions/<name>.json.
+  /resume <name>            Load a saved session into the current runtime.
+  /sessions                 List saved sessions.
+  /working                  Show current working memory slots.
+  /llms / /llm N            List or switch LLM clients.
+  /tools                    Show available tool schemas.
+  /help                     This message."""
 
 from .agent_loop import agent_runner_loop
 from .handler import HarnessHandler
 from .llm_client import load_clients_from_env
 from .memory import ROOT, append_episode, get_global_memory
 from .mcp_client import McpManager
+from .sessions import (
+    compact_history,
+    list_sessions,
+    load_session,
+    rewind,
+    save_session,
+)
 from .skills import skills_prompt_section
 from .tools_registry import load_tools_schema, summarize_tools
 
@@ -82,6 +102,10 @@ class Runtime:
         self.client = self.llm_clients[0]
         self.mcp_manager = McpManager()
         self._init_mcp()
+        # Working memory carried across tasks; applied when a new handler is
+        # constructed in run_forever. /resume seeds this so a freshly loaded
+        # session takes effect on the next user query.
+        self._working_carryover: dict = {}
 
     def _init_mcp(self):
         try:
@@ -113,19 +137,113 @@ class Runtime:
         if self.handler:
             self.handler.code_stop_signal.append(1)
 
+    def _current_working(self) -> dict:
+        if self.handler:
+            return self.handler.working
+        return self._working_carryover
+
+    def _apply_working(self, working: dict) -> None:
+        """Replace working state both on the live handler (if any) and the carryover."""
+        cleaned = {key: value for key, value in working.items() if not key.startswith("_")}
+        if self.handler is not None:
+            self.handler.working.clear()
+            self.handler.working.update(cleaned)
+        self._working_carryover = dict(cleaned)
+
     def _handle_slash(self, raw: str, output_queue: queue.Queue) -> str | None:
         if not raw.startswith("/"):
             return raw
-        if raw.strip() == "/llms":
+        text = raw.strip()
+        if text == "/llms":
             output_queue.put({"done": json.dumps(self.list_llms(), ensure_ascii=False, indent=2), "source": "system"})
             return None
-        if raw.strip() == "/tools":
+        if text == "/tools":
             output_queue.put({"done": summarize_tools(self.tools_schema), "source": "system"})
             return None
-        match = re.match(r"/llm\s+(\d+)", raw.strip())
+        match = re.match(r"/llm\s+(\d+)", text)
         if match:
             self.next_llm(int(match.group(1)))
             output_queue.put({"done": f"Switched to LLM #{self.llm_no}", "source": "system"})
+            return None
+
+        if text == "/working":
+            output_queue.put({"done": json.dumps(self._current_working(), ensure_ascii=False, indent=2), "source": "system"})
+            return None
+
+        if text == "/sessions":
+            output_queue.put({"done": json.dumps(list_sessions(), ensure_ascii=False, indent=2), "source": "system"})
+            return None
+
+        if text.startswith("/clear"):
+            keep_working = "--keep-working" in text
+            self.history.clear()
+            if not keep_working:
+                self._apply_working({})
+            note = "history cleared" + (" (working preserved)" if keep_working else " + working cleared")
+            output_queue.put({"done": note, "source": "system"})
+            return None
+
+        match = re.match(r"/rewind(?:\s+(\d+))?\s*$", text)
+        if match:
+            count = int(match.group(1) or "1")
+            before = len(self.history)
+            self.history = rewind(self.history, count)
+            output_queue.put({
+                "done": f"Rewound {before - len(self.history)} entries (history now {len(self.history)} lines).",
+                "source": "system",
+            })
+            return None
+
+        match = re.match(r"/compact(?:\s+(.*))?\s*$", text)
+        if match:
+            hint = (match.group(1) or "").strip()
+            if not self.history:
+                output_queue.put({"done": "Nothing to compact.", "source": "system"})
+                return None
+            try:
+                summary = compact_history(self.client, self.history, hint=hint)
+            except Exception as exc:
+                output_queue.put({"done": f"[Error] /compact failed: {exc}", "source": "system"})
+                return None
+            stamp = datetime.now().strftime("%Y%m%dT%H%M%S")
+            self.history = [f"[Compacted @{stamp}] {summary}"]
+            if self.handler:
+                self.handler.history_info = self.history
+                self.handler.working["_compact_advised"] = False
+            output_queue.put({"done": f"Compacted into {len(self.history[0])} chars.\n\n{self.history[0]}", "source": "system"})
+            return None
+
+        match = re.match(r"/save\s+(\S+)\s*$", text)
+        if match:
+            name = match.group(1)
+            try:
+                path = save_session(name, self.history, self._current_working())
+            except Exception as exc:
+                output_queue.put({"done": f"[Error] /save failed: {exc}", "source": "system"})
+                return None
+            output_queue.put({"done": f"Saved session → {path}", "source": "system"})
+            return None
+
+        match = re.match(r"/resume\s+(\S+)\s*$", text)
+        if match:
+            name = match.group(1)
+            try:
+                data = load_session(name)
+            except FileNotFoundError as exc:
+                output_queue.put({"done": f"[Error] {exc}", "source": "system"})
+                return None
+            self.history = list(data["history"])
+            if self.handler:
+                self.handler.history_info = self.history
+            self._apply_working(data["working"])
+            output_queue.put({
+                "done": f"Resumed '{name}' (saved {data['saved_at']}): {len(self.history)} history lines, {len(data['working'])} working slots.",
+                "source": "system",
+            })
+            return None
+
+        if text in ("/help", "/?"):
+            output_queue.put({"done": _SLASH_HELP, "source": "system"})
             return None
         return raw
 
@@ -142,8 +260,15 @@ class Runtime:
             self.history.append(f"[USER] {raw_query.replace(chr(10), ' ')[:200]}")
             system_prompt = get_system_prompt() + getattr(self.client.backend, "extra_sys_prompt", "")
             handler = HarnessHandler(self, history=self.history, cwd=ROOT / "temp")
-            if self.handler and "key_info" in self.handler.working:
-                handler.working["key_info"] = self.handler.working["key_info"]
+            # Carry working memory across tasks: live handler wins over the
+            # carryover snapshot, but /resume seeds carryover before the next
+            # query so a freshly loaded session still takes effect.
+            for key, value in self._working_carryover.items():
+                handler.working.setdefault(key, value)
+            if self.handler:
+                for key, value in self.handler.working.items():
+                    if not key.startswith("_"):
+                        handler.working[key] = value
             self.handler = handler
             gen = agent_runner_loop(self.client, system_prompt, raw_query, handler, self.tools_schema, max_turns=70, verbose=self.verbose)
             full = ""

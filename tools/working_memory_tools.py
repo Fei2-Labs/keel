@@ -5,14 +5,41 @@ from core.agent_loop import StepOutcome
 from core.memory import MEM, get_global_memory
 
 
+_RESERVED_KEYS = {"_compact_advised", "_index"}
+
+
 def update_checkpoint(handler, args):
+    """Update working memory.
+
+    Backwards-compatible: accepts `key_info` / `related_sop` directly. Also
+    accepts arbitrary `key` + `value` pairs for multi-slot scratch space.
+    Pass `delete=true` with `key` to remove a slot.
+    """
+    if args.get("delete") and args.get("key"):
+        handler.working.pop(args["key"], None)
+        yield f"[Info] working slot removed: {args['key']}\n"
+        return StepOutcome(
+            {"result": "deleted", "key": args["key"]},
+            next_prompt=handler._anchor(skip=args.get("_index", 0) > 0),
+        )
+    written: list[str] = []
     if "key_info" in args:
         handler.working["key_info"] = args["key_info"]
+        written.append("key_info")
     if "related_sop" in args:
         handler.working["related_sop"] = args["related_sop"]
+        written.append("related_sop")
+    key = args.get("key")
+    value = args.get("value")
+    if key and key not in _RESERVED_KEYS:
+        handler.working[key] = value if value is not None else ""
+        written.append(key)
     handler.working["passed_sessions"] = 0
-    yield "[Info] working memory updated.\n"
-    return StepOutcome({"result": "updated"}, next_prompt=handler._anchor(skip=args.get("_index", 0) > 0))
+    yield f"[Info] working memory updated ({', '.join(written) or 'noop'}).\n"
+    return StepOutcome(
+        {"result": "updated", "slots": written},
+        next_prompt=handler._anchor(skip=args.get("_index", 0) > 0),
+    )
 
 
 _LONG_TERM_PROMPT = """### Distillation pass

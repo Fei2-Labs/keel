@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import re
+import time
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +12,9 @@ from .memory import ROOT, get_global_memory, append_episode, log_access, search_
 from .skills import list_skills, load_skill, create_skill, delete_skill, active_skills_prompt
 from tools import artifacts, ask_user, code_run, file_ops, pm_tools, project_tools, working_memory_tools
 from tools.onboard import onboard_project
+
+AUTO_COMPACT_THRESHOLD = int(os.environ.get("KEEL_AUTO_COMPACT_THRESHOLD", "80"))
+_RESERVED_WORKING_INTERNAL = ("_compact_advised",)
 
 
 class HarnessHandler(BaseHandler):
@@ -23,6 +27,21 @@ class HarnessHandler(BaseHandler):
         self.history_info: list[str] = list(history or [])
         self.code_stop_signal: list[int] = []
         self.active_skills: list[str] = []
+        self.artifacts: list[str] = []
+
+    def tool_after_callback(self, tool_name, args, response, ret):
+        # Track artifact paths so we can attach them to the episode log when
+        # the task ends. Skip read-only tools that just return a path field.
+        if tool_name in ("file_read", "search_memory", "list_projects", "list_skills", "list_mcp_servers"):
+            return None
+        data = getattr(ret, "data", None) if ret is not None else None
+        if isinstance(data, dict):
+            for key in ("path", "output_path", "file"):
+                value = data.get(key)
+                if isinstance(value, str) and value:
+                    self.artifacts.append(value)
+                    break
+        return None
 
     def _abs(self, path: str) -> str:
         if not path:
@@ -164,6 +183,40 @@ class HarnessHandler(BaseHandler):
         servers = mcp.list_servers() if mcp else []
         return StepOutcome(servers, next_prompt=self._anchor(skip=args.get("_index", 0) > 0))
 
+    def do_spawn_subagent(self, args, response):
+        runtime = self.runtime
+        if runtime is None or not hasattr(runtime, "spawn_subagent"):
+            return StepOutcome({"error": "Runtime does not expose spawn_subagent"}, next_prompt="\n")
+        task_text = args.get("task") or ""
+        if not task_text.strip():
+            return StepOutcome({"error": "task is required"}, next_prompt="\n")
+        wait = bool(args.get("wait", True))
+        timeout = int(args.get("timeout", 300))
+        name = args.get("name") or f"sub_{int(time.time() * 1000) % 10**9}"
+        yield f"[Action] Spawning subagent: {name}\n"
+        task_dir = runtime.spawn_subagent(name, task_text, llm_no=int(args.get("llm_no", 0)), verbose=False)
+        if not wait:
+            return StepOutcome(
+                {"status": "spawned", "task_dir": str(task_dir), "name": name},
+                next_prompt=self._anchor(skip=args.get("_index", 0) > 0),
+            )
+        output_path = Path(task_dir) / "output.txt"
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if output_path.exists():
+                text = output_path.read_text(encoding="utf-8", errors="replace")
+                if text.strip():
+                    return StepOutcome(
+                        {"status": "done", "name": name, "output": text[-8000:]},
+                        next_prompt=self._anchor(skip=args.get("_index", 0) > 0),
+                    )
+            time.sleep(1.0)
+        partial = output_path.read_text(encoding="utf-8", errors="replace") if output_path.exists() else ""
+        return StepOutcome(
+            {"status": "timeout", "name": name, "partial": partial[-4000:]},
+            next_prompt=self._anchor(skip=args.get("_index", 0) > 0),
+        )
+
     def dispatch(self, tool_name, args, response, index=0):
         # Check if it's an MCP tool call
         if tool_name.startswith("mcp__"):
@@ -189,8 +242,13 @@ class HarnessHandler(BaseHandler):
             return "\n"
         recent = "\n".join(self.history_info[-40:])
         out = [f"\n### [WORKING MEMORY]\n<history>\n{recent}\n</history>", f"Current turn: {self.current_turn}"]
-        if self.working.get("key_info"):
-            out.append(f"<key_info>{self.working['key_info']}</key_info>")
+        slots = []
+        for key, value in self.working.items():
+            if key in _RESERVED_WORKING_INTERNAL or value in (None, ""):
+                continue
+            slots.append(f"<{key}>{value}</{key}>")
+        if slots:
+            out.append("\n".join(slots))
         if self.working.get("related_sop"):
             out.append(f"If unclear, re-read {self.working['related_sop']}.")
         return "\n".join(out)
@@ -213,6 +271,21 @@ class HarnessHandler(BaseHandler):
             next_prompt += "\n\n[Nudge] If no progress, switch strategy or ask the user."
         elif turn % 10 == 0:
             next_prompt += "\n" + get_global_memory()
+        if (
+            len(self.history_info) >= AUTO_COMPACT_THRESHOLD
+            and not self.working.get("_compact_advised")
+        ):
+            next_prompt += (
+                f"\n\n[System] Working history has grown to {len(self.history_info)} entries — "
+                "if the user is still in the loop, suggest `/compact <hint>` to keep the anchor lean."
+            )
+            self.working["_compact_advised"] = True
         if exit_reason:
-            append_episode(summary, kind="session")
+            tools_used = sorted({tc.get("tool_name", "") for tc in tool_calls if tc.get("tool_name") not in ("", "no_tool")})
+            tags = list(tools_used)
+            for path in self.artifacts:
+                tag = f"artifact:{os.path.basename(path)}"
+                if tag not in tags:
+                    tags.append(tag)
+            append_episode(summary, kind="session", tags=tags)
         return next_prompt
