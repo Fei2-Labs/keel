@@ -14,6 +14,7 @@ from core.memory import (
     PROJECTS, create_project, delete_project, list_projects,
     search_memory, append_episode, read_episodes,
 )
+from core.project_templates import list_templates as _list_project_templates
 from core.skills import list_skills as _list_skills, load_skill, create_skill
 from tools import pm_tools, artifacts
 from tools.onboard import scan_and_copy, build_extraction_prompt
@@ -37,10 +38,17 @@ def keel_list_projects() -> str:
 
 
 @mcp.tool()
-def keel_create_project(slug: str, title: str, one_liner: str = "") -> str:
+def keel_list_project_templates() -> str:
+    """List available project folder structure templates."""
+    templates = _list_project_templates()
+    return "\n".join(f"- {t['key']}: {t['name']} — {t['description']}" for t in templates)
+
+
+@mcp.tool()
+def keel_create_project(slug: str, title: str, one_liner: str = "", folder_template: str = "") -> str:
     """Create a new project. Slug must be lowercase-hyphenated."""
     try:
-        p = create_project(slug, title, one_liner)
+        p = create_project(slug, title, one_liner, folder_template=folder_template)
         return f"Created project '{slug}' at {p}"
     except (FileExistsError, ValueError) as e:
         return f"Error: {e}"

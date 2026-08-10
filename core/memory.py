@@ -60,7 +60,19 @@ def _list_projects() -> str:
     return "\n".join(rows) if rows else "(none — use new_project to create one)"
 
 
-def append_episode(summary: str, kind: str = "session", project: str | None = None, tags: Iterable[str] = ()) -> None:
+def append_episode(
+    summary: str,
+    kind: str = "session",
+    project: str | None = None,
+    tags: Iterable[str] = (),
+    *,
+    outcome: str = "",
+    turns: int = 0,
+    tools_used: Iterable[str] = (),
+    errors: Iterable[str] = (),
+    reflection: str = "",
+    importance: int = 0,
+) -> None:
     EPISODES.parent.mkdir(parents=True, exist_ok=True)
     record = {
         "ts": datetime.now().isoformat(timespec="seconds"),
@@ -69,6 +81,19 @@ def append_episode(summary: str, kind: str = "session", project: str | None = No
         "tags": list(tags),
         "summary": summary,
     }
+    # Rich fields — only written when non-empty to keep old episodes compact
+    if outcome:
+        record["outcome"] = outcome
+    if turns:
+        record["turns"] = turns
+    if tools_used:
+        record["tools_used"] = list(tools_used)
+    if errors:
+        record["errors"] = list(errors)
+    if reflection:
+        record["reflection"] = reflection
+    if importance:
+        record["importance"] = importance
     with EPISODES.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(record, ensure_ascii=False) + "\n")
 
@@ -144,7 +169,7 @@ def search_memory(query: str, layers: tuple[str, ...] = ("L1_insight", "L2_facts
 TEMPLATE_FILES = ("brief.md", "plan.md", "tasks.md", "decisions.md", "raid.md", "stakeholders.md", "retro.md")
 
 
-def create_project(slug: str, title: str, one_liner: str = "", source_path: str = "") -> Path:
+def create_project(slug: str, title: str, one_liner: str = "", source_path: str = "", folder_template: str = "") -> Path:
     slug = re.sub(r"[^a-z0-9_-]+", "-", slug.lower()).strip("-")
     if not slug:
         raise ValueError("Empty project slug after normalization.")
@@ -172,6 +197,10 @@ def create_project(slug: str, title: str, one_liner: str = "", source_path: str 
         body = body.replace("{{TITLE}}", title).replace("{{ONE_LINER}}", one_liner)
         body = body.replace("{{CREATED}}", datetime.now().strftime("%Y-%m-%d"))
         brief.write_text(body, encoding="utf-8")
+    # Scaffold user folder structure from template preset
+    if folder_template:
+        from core.project_templates import scaffold_folders
+        scaffold_folders(destination, folder_template)
     return destination
 
 

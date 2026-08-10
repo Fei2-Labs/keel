@@ -44,7 +44,30 @@ def is_initialized() -> bool:
     return bool(cfg.get("initialized") and cfg.get("data_dir"))
 
 
-def initialize(data_dir: str | Path, copy_example: bool = True) -> dict:
+# ── Model routing by tier ──────────────────────────────────────────
+
+DEFAULT_MODEL_TIERS = {"fast": None, "capable": None}  # None = use default client
+
+
+def get_model_routing() -> dict[str, str | None]:
+    """Return {tier: model_name_or_None} from user config."""
+    return {**DEFAULT_MODEL_TIERS, **load_config().get("model_routing", {})}
+
+
+def set_model_routing(tier: str, model: str | None) -> dict[str, str | None]:
+    """Set a tier→model mapping and persist."""
+    cfg = load_config()
+    routing = cfg.get("model_routing", {})
+    if model:
+        routing[tier] = model
+    else:
+        routing.pop(tier, None)
+    cfg["model_routing"] = routing
+    save_config(cfg)
+    return {**DEFAULT_MODEL_TIERS, **routing}
+
+
+def initialize(data_dir: str | Path, copy_example: bool = True, folder_template: str = "") -> dict:
     from shutil import copytree
 
     target = Path(data_dir).expanduser().resolve()
@@ -57,6 +80,11 @@ def initialize(data_dir: str | Path, copy_example: bool = True) -> dict:
     if repo_template.exists() and not user_template.exists():
         copytree(repo_template, user_template)
 
+    # Apply folder structure template to _template
+    if folder_template:
+        from core.project_templates import scaffold_folders
+        scaffold_folders(user_template, folder_template)
+
     if copy_example:
         repo_example = repo_root / "projects" / "example-alpha-launch"
         user_example = target / "projects" / "example-alpha-launch"
@@ -66,6 +94,7 @@ def initialize(data_dir: str | Path, copy_example: bool = True) -> dict:
     cfg = {
         "data_dir": str(target),
         "initialized": True,
+        "folder_template": folder_template,
     }
     save_config(cfg)
     return cfg

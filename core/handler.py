@@ -28,6 +28,8 @@ class HarnessHandler(BaseHandler):
         self.code_stop_signal: list[int] = []
         self.active_skills: list[str] = []
         self.artifacts: list[str] = []
+        self.tools_used: list[str] = []
+        self.errors: list[str] = []
 
     def tool_after_callback(self, tool_name, args, response, ret):
         # Track artifact paths so we can attach them to the episode log when
@@ -218,6 +220,8 @@ class HarnessHandler(BaseHandler):
         )
 
     def dispatch(self, tool_name, args, response, index=0):
+        if tool_name not in ("no_tool", "bad_json") and tool_name not in self.tools_used:
+            self.tools_used.append(tool_name)
         # Check if it's an MCP tool call
         if tool_name.startswith("mcp__"):
             mcp = getattr(self.runtime, "mcp_manager", None)
@@ -232,6 +236,7 @@ class HarnessHandler(BaseHandler):
     def do_no_tool(self, args, response):
         content = (getattr(response, "content", "") or "").strip()
         if not content:
+            self.errors.append("empty_response")
             yield "[Warn] Empty response. Asking model to retry with tool use.\n"
             return StepOutcome({}, next_prompt="[System] Blank response — regenerate and call a tool.")
         yield "[Info] Final response.\n"

@@ -22,11 +22,15 @@ _SLASH_HELP = """Slash commands:
   /working                  Show current working memory slots.
   /llms / /llm N            List or switch LLM clients.
   /tools                    Show available tool schemas.
+  /mcp                      Show MCP server status.
+  /models                   Show/set model routing by tier.
   /help                     This message."""
 
 from .agent_loop import agent_runner_loop
+from .config import get_model_routing, set_model_routing
+from .crystallize import should_crystallize, crystallize, match_skill_for_query
 from .handler import HarnessHandler
-from .llm_client import load_clients_from_env
+from .llm_client import load_clients_from_env, make_client_for_model
 from .memory import ROOT, append_episode, get_global_memory
 from .mcp_client import McpManager
 from .sessions import (
@@ -85,6 +89,41 @@ def get_system_prompt() -> str:
     return "\n".join(parts)
 
 
+_REFLECTION_PROMPT = """Rate this task 1-10 for importance (would a future session benefit from knowing this?).
+One short paragraph: what went well, what was inefficient, what you'd do differently.
+Format: IMPORTANCE: <number>\n<paragraph>"""
+
+
+def _generate_reflection(client, query: str, response_summary: str, outcome: str, tools: list, errors: list) -> tuple[str, int]:
+    """Generate a brief self-reflection on the completed task. Returns (reflection_text, importance)."""
+    try:
+        context = f"Task: {query[:200]}\nOutcome: {outcome}\nTools: {', '.join(tools[:10]) or 'none'}\nErrors: {', '.join(errors[:5]) or 'none'}\nResponse excerpt: {response_summary[:200]}"
+        messages = [
+            {"role": "system", "content": "You are a concise self-evaluator. Respond ONLY with the requested format."},
+            {"role": "user", "content": context + "\n\n" + _REFLECTION_PROMPT},
+        ]
+        parts = []
+        for chunk in client.chat(messages=messages):
+            if isinstance(chunk, str):
+                parts.append(chunk)
+        text = "".join(parts).strip()
+        # Parse importance score
+        importance = 5  # default
+        for line in text.splitlines():
+            if line.strip().upper().startswith("IMPORTANCE:"):
+                try:
+                    importance = int("".join(c for c in line.split(":", 1)[1] if c.isdigit())[:2])
+                    importance = max(1, min(10, importance))
+                except (ValueError, IndexError):
+                    pass
+                break
+        # Strip the IMPORTANCE line from the reflection text
+        reflection = "\n".join(l for l in text.splitlines() if not l.strip().upper().startswith("IMPORTANCE:")).strip()
+        return reflection[:500], importance
+    except Exception:
+        return "", 5
+
+
 class Runtime:
     def __init__(self):
         self.lock = threading.Lock()
@@ -106,6 +145,7 @@ class Runtime:
         # constructed in run_forever. /resume seeds this so a freshly loaded
         # session takes effect on the next user query.
         self._working_carryover: dict = {}
+        self._tier_clients: dict = {}  # tier -> cached client
 
     def _init_mcp(self):
         try:
@@ -124,6 +164,18 @@ class Runtime:
 
     def list_llms(self):
         return [(index, type(client.backend).__name__ + "/" + getattr(client.backend, "model", "unknown"), index == self.llm_no) for index, client in enumerate(self.llm_clients)]
+
+    def get_client_for_tier(self, tier: str):
+        """Return a client for the given tier, falling back to the default."""
+        routing = get_model_routing()
+        model = routing.get(tier)
+        if not model:
+            return self.client
+        if tier not in self._tier_clients:
+            c = make_client_for_model(model)
+            if c:
+                self._tier_clients[tier] = c
+        return self._tier_clients.get(tier, self.client)
 
     def put_task(self, query: str, source: str = "user", images=None) -> queue.Queue:
         output_queue: queue.Queue = queue.Queue()
@@ -160,6 +212,19 @@ class Runtime:
         if text == "/tools":
             output_queue.put({"done": summarize_tools(self.tools_schema), "source": "system"})
             return None
+        if text == "/mcp":
+            lines = ["MCP Server Status:", ""]
+            for name, conn in self.mcp_manager.connections.items():
+                if conn.alive:
+                    lines.append(f"  ✓ {name} ({len(conn.tools)} tools)")
+                else:
+                    lines.append(f"  ✗ {name} (disconnected)")
+            for name, reason in self.mcp_manager.failed.items():
+                lines.append(f"  ✗ {name} ({reason})")
+            if not self.mcp_manager.connections and not self.mcp_manager.failed:
+                lines.append("  (no MCP servers configured)")
+            output_queue.put({"done": "\n".join(lines), "source": "system"})
+            return None
         match = re.match(r"/llm\s+(\d+)", text)
         if match:
             self.next_llm(int(match.group(1)))
@@ -168,6 +233,28 @@ class Runtime:
 
         if text == "/working":
             output_queue.put({"done": json.dumps(self._current_working(), ensure_ascii=False, indent=2), "source": "system"})
+            return None
+
+        if text == "/models":
+            routing = get_model_routing()
+            lines = ["Model routing (tier -> model):"]
+            for tier, model in sorted(routing.items()):
+                lines.append(f"  {tier}: {model or '(default)'}")
+            lines.append("")
+            lines.append("Usage: /models <tier> <model>  - set tier model")
+            lines.append("       /models <tier> clear    - reset to default")
+            output_queue.put({"done": "\n".join(lines), "source": "system"})
+            return None
+
+        models_match = re.match(r"/models\s+(\w+)\s+(.+)", text)
+        if models_match:
+            tier, model = models_match.group(1), models_match.group(2).strip()
+            if model == "clear":
+                model = None
+            self._tier_clients.pop(tier, None)
+            routing = set_model_routing(tier, model)
+            label = model or "(default)"
+            output_queue.put({"done": f"Set {tier} -> {label}", "source": "system"})
             return None
 
         if text == "/sessions":
@@ -259,6 +346,10 @@ class Runtime:
             self.is_running = True
             self.history.append(f"[USER] {raw_query.replace(chr(10), ' ')[:200]}")
             system_prompt = get_system_prompt() + getattr(self.client.backend, "extra_sys_prompt", "")
+            # Recall crystallized skills that match this query
+            recalled_skill = match_skill_for_query(raw_query)
+            if recalled_skill:
+                system_prompt += f"\n\n## Recalled Skill (use this workflow)\n\n{recalled_skill}"
             handler = HarnessHandler(self, history=self.history, cwd=ROOT / "temp")
             # Carry working memory across tasks: live handler wins over the
             # carryover snapshot, but /resume seeds carryover before the next
@@ -273,9 +364,11 @@ class Runtime:
             gen = agent_runner_loop(self.client, system_prompt, raw_query, handler, self.tools_schema, max_turns=70, verbose=self.verbose)
             full = ""
             last = 0
+            outcome = "success"
             try:
                 for chunk in gen:
                     if self.stop_sig:
+                        outcome = "abandoned"
                         break
                     full += chunk
                     if len(full) - last > 50 or "LLM Running" in chunk:
@@ -285,9 +378,33 @@ class Runtime:
                     output_queue.put({"next": full[last:], "source": source})
                 output_queue.put({"done": full, "source": source})
                 self.history = handler.history_info
-                append_episode(full[:600], kind="session")
+                if handler.errors:
+                    outcome = "partial" if handler.tools_used else "failure"
+                reflection, importance = _generate_reflection(
+                    self.client, raw_query, full[:400], outcome,
+                    handler.tools_used, handler.errors,
+                )
+                append_episode(
+                    full[:600], kind="session",
+                    outcome=outcome,
+                    turns=handler.current_turn,
+                    tools_used=handler.tools_used,
+                    errors=handler.errors,
+                    reflection=reflection,
+                    importance=importance,
+                )
+                # Auto-crystallize successful novel patterns into skills
+                if should_crystallize(outcome, handler.current_turn, handler.tools_used, handler.errors):
+                    crystallize(raw_query, handler.tools_used, handler.current_turn, full[:400], handler.history_info)
             except Exception as exc:
                 output_queue.put({"done": full + f"\n```\n{type(exc).__name__}: {exc}\n```", "source": source})
+                append_episode(
+                    full[:600], kind="session",
+                    outcome="failure",
+                    turns=handler.current_turn,
+                    tools_used=handler.tools_used,
+                    errors=handler.errors + [f"{type(exc).__name__}: {exc}"],
+                )
             finally:
                 self.is_running = False
                 self.stop_sig = False

@@ -388,6 +388,14 @@ def trim_messages_history(history, context_win):
     return history
 
 
+def make_client_for_model(model_name: str) -> LLMClient | None:
+    """Create a KiroAcpBackend client targeting a specific model, or None if kiro-cli is missing."""
+    kiro_bin = _find_kiro_cli()
+    if not kiro_bin:
+        return None
+    return LLMClient(KiroAcpBackend(kiro_bin, kiro_model=model_name))
+
+
 def load_clients_from_env() -> list[LLMClient]:
     clients: list[LLMClient] = []
     kiro_bin = _find_kiro_cli()
